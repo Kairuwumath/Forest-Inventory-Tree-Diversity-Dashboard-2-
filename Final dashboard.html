@@ -1,0 +1,2561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tree Species Inventory &amp; Diversity Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            forest: {
+              shell: '#077A3D',
+              deep: '#073B3A',
+              mint: '#8EE3CE',
+              emerald: '#009E49',
+              lime: '#9BE17A',
+              teal: '#2C7BB6',
+              amber: '#D95F02',
+              well: '#F2F5F4',
+              card: '#FFFFFF',
+              border: '#E2EAE6'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #E6ECE9;
+      font-family: 'Inter', sans-serif;
+      color: #0F2926;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* 1600x900 Deep Emerald Thesis Plate Frame with locked row proportions */
+    .dashboard-shell {
+      width: 100%;
+      max-width: 1600px;
+      min-height: 900px;
+      margin: 0 auto;
+      background-color: #077A3D;
+      box-shadow: 0 18px 48px rgba(7, 59, 58, 0.24);
+      border: 2px solid #066934;
+    }
+
+    @media (min-width: 1600px) {
+      .dashboard-shell {
+        height: 900px;
+        overflow: hidden;
+        margin-top: 12px;
+        margin-bottom: 12px;
+        border-radius: 18px;
+        display: grid;
+        grid-template-rows: 64px 74px minmax(0, 1fr) minmax(0, 1.08fr);
+      }
+    }
+
+    /* Custom subtle scrollbars for tables */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #F1F5F4;
+      border-radius: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+
+    /* Tooltip Styling */
+    #chart-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      background: rgba(7, 36, 35, 0.96);
+      color: #F8FAFC;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.45;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: opacity 0.12s ease;
+      opacity: 0;
+      max-width: 270px;
+    }
+
+    .card-panel {
+      background: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      border-radius: 14px;
+      box-shadow: 0 4px 14px rgba(4, 48, 25, 0.12);
+    }
+
+    .chart-well {
+      background-color: #F2F5F4;
+      border: 1px solid #E3EAE7;
+      border-radius: 12px;
+    }
+
+    svg text {
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-100 selection:text-emerald-950">
+
+  <!-- Global Interactive Tooltip -->
+  <div id="chart-tooltip"></div>
+
+  <!-- Main 1600x900 Emerald Thesis Dashboard Container -->
+  <div class="dashboard-shell flex flex-col justify-between p-3 gap-2.5">
+
+    <!-- 1. TOP HEADER & INTERACTIVE FILTER BAR -->
+    <header class="card-panel px-4 py-2 flex items-center justify-between gap-2 shrink-0 overflow-hidden">
+      <div class="flex items-center gap-3 min-w-0 shrink">
+        <div class="w-9 h-9 rounded-lg bg-[#0B5D3B] flex items-center justify-center text-white shadow-xs shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3L4 14h5l-3 6h12l-3-6h5L12 3z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 20v2" />
+          </svg>
+        </div>
+        <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-[#073B3A] truncate">
+          Tree Species Inventory
+        </h1>
+        <div class="h-6 w-[1.5px] bg-slate-300 shrink-0"></div>
+        <span id="header-dataset-badge" class="inline-flex items-center px-3 py-1 rounded-lg text-sm font-bold bg-[#E5F6EE] text-[#0B5D3B] border border-[#BDE7D2] shrink-0">
+          No Dataset
+        </span>
+      </div>
+
+      <!-- Filter Controls -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Dataset / Province Filter + New Dataset & Delete Trigger -->
+        <div class="flex flex-col w-[174px] relative">
+          <div class="flex items-center justify-between gap-1">
+            <label for="filter-dataset" class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Dataset</label>
+            <button id="btn-open-dataset-modal" type="button" class="text-[9.5px] font-bold text-[#0B5D3B] hover:text-[#073B3A] cursor-pointer" title="Create a new study area dataset">
+              + New Dataset
+            </button>
+          </div>
+          <div class="flex items-center gap-1">
+            <select id="filter-dataset" class="w-full min-w-0 text-xs font-semibold bg-[#F0F9F4] border border-[#BFE6D2] rounded-lg px-2 py-1 text-[#0B5D3B] focus:outline-none focus:ring-2 focus:ring-[#077A3D] truncate">
+              <option value="ALL"></option>
+            </select>
+            <button id="btn-delete-dataset" type="button" class="p-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition shrink-0 opacity-40 cursor-not-allowed" disabled title="Select a dataset to delete">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3M4 7h16" />
+              </svg>
+            </button>
+          </div>
+          <!-- Inline Delete Confirmation Popover -->
+          <div id="delete-dataset-popover" class="hidden absolute top-full left-0 mt-1.5 w-60 bg-white border border-rose-200 rounded-xl shadow-xl p-2.5 z-50 text-xs">
+            <p id="delete-dataset-msg" class="text-slate-700 font-medium leading-snug mb-2">
+              Delete this dataset and all its entries?
+            </p>
+            <div class="flex items-center justify-end gap-1.5">
+              <button id="btn-cancel-delete-dataset" type="button" class="px-2 py-1 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold text-[11px] cursor-pointer">
+                Cancel
+              </button>
+              <button id="btn-confirm-delete-dataset" type="button" class="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-semibold text-[11px] cursor-pointer">
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Site Filter -->
+        <div class="flex flex-col w-[112px]">
+          <label for="filter-site" class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Site</label>
+          <select id="filter-site" class="w-full text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#077A3D] truncate">
+            <option value="ALL"></option>
+          </select>
+        </div>
+
+        <!-- Plot Filter -->
+        <div class="flex flex-col w-[106px]">
+          <label for="filter-plot" class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Plot Number</label>
+          <select id="filter-plot" class="w-full text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#077A3D] truncate">
+            <option value="ALL"></option>
+          </select>
+        </div>
+
+        <!-- Origin / Conservation Filter -->
+        <div class="flex flex-col w-[110px]">
+          <label for="filter-origin" class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Tree Origin</label>
+          <select id="filter-origin" class="w-full text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#077A3D] truncate">
+            <option value="ALL"></option>
+          </select>
+        </div>
+
+        <!-- Recorder Filter -->
+        <div class="flex flex-col w-[118px]">
+          <label for="filter-recorder" class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Recorder</label>
+          <select id="filter-recorder" class="w-full text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#077A3D] truncate">
+            <option value="ALL"></option>
+          </select>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center gap-1.5 pt-3 shrink-0">
+          <button id="btn-reset" type="button" class="px-2.5 py-1 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 transition cursor-pointer" title="Reset all active filters">
+            Reset
+          </button>
+          <button id="btn-open-modal" type="button" class="px-2.5 py-1 text-xs font-semibold text-white bg-[#0B5D3B] hover:bg-[#073B3A] rounded-lg shadow-xs transition flex items-center gap-1 cursor-pointer whitespace-nowrap">
+            <span>+ Add Tree</span>
+          </button>
+          <button id="btn-restore-default" type="button" class="hidden px-2.5 py-1 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition cursor-pointer whitespace-nowrap" title="Clear all saved datasets and entries">
+            Clear All
+          </button>
+          <button id="btn-export-csv" type="button" class="px-2.5 py-1 text-xs font-semibold text-[#2C7BB6] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition flex items-center gap-1 cursor-pointer whitespace-nowrap">
+            <span>Export CSV</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. TOP KPI SUMMARY STRIP -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 shrink-0">
+      <!-- KPI 1: Total Plots Surveyed -->
+      <div class="card-panel px-3.5 py-2 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="kpi-plots" class="text-3xl font-extrabold font-sans tracking-tight text-[#073B3A] leading-none">0</span>
+          <div class="min-w-0">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-[#2C7BB6] leading-tight">Total Plots</p>
+            <span id="kpi-sites-sub" class="inline-block mt-0.5 text-[10px] font-semibold text-[#0B5D3B] bg-[#D9F5E8] px-1.5 py-0.2 rounded">0 Sites</span>
+          </div>
+        </div>
+        <div class="text-right shrink-0">
+          <span class="text-[9.5px] text-slate-400 block">Quadrat</span>
+          <span class="text-[11px] font-mono font-bold text-slate-600">20×20m</span>
+        </div>
+      </div>
+
+      <!-- KPI 2: Total Count -->
+      <div class="card-panel px-3.5 py-2 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="kpi-trees" class="text-3xl font-extrabold font-sans tracking-tight text-[#073B3A] leading-none">0</span>
+          <div class="min-w-0">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-[#2C7BB6] leading-tight">Total Count</p>
+            <span id="kpi-density" class="inline-block mt-0.5 text-[10px] font-semibold text-[#0B5D3B] bg-[#D9F5E8] px-1.5 py-0.2 rounded">0.0/plot</span>
+          </div>
+        </div>
+        <div class="text-right shrink-0">
+          <span class="text-[9.5px] text-slate-400 block">Richness (S)</span>
+          <span id="kpi-species-count" class="text-[11px] font-mono font-bold text-slate-600">0 spp.</span>
+        </div>
+      </div>
+
+      <!-- KPI 3: Mean DBH & Basal Area -->
+      <div class="card-panel px-3.5 py-2 flex items-center justify-between">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-[#0B5D3B]">Mean DBH</p>
+          <div class="flex items-baseline gap-1.5 mt-0.5">
+            <span id="kpi-dbh" class="text-lg font-extrabold font-mono text-[#073B3A]">0.0 cm</span>
+          </div>
+          <span id="kpi-dbh-range" class="text-[10px] text-slate-400 font-mono block">Mean Ht: 0.0m</span>
+        </div>
+        <div class="text-right">
+          <span class="text-[9.5px] text-slate-400 block">Basal Area</span>
+          <span id="kpi-basal-area" class="text-[11px] font-mono font-bold text-slate-700">0.00 m²</span>
+        </div>
+      </div>
+
+      <!-- KPI 4: Shannon-Wiener Diversity Index (H') -->
+      <div class="card-panel px-3.5 py-2 flex items-center justify-between">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-[#0B5D3B]">Shannon Diversity (H')</p>
+          <div class="flex items-baseline gap-1.5 mt-0.5">
+            <span id="kpi-shannon" class="text-lg font-extrabold font-mono text-[#0B5D3B]">0.000</span>
+            <span id="kpi-shannon-badge" class="text-[9.5px] font-semibold px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">N/A</span>
+          </div>
+          <span id="kpi-shannon-max" class="text-[10px] text-slate-400 font-mono block">H'max = 0.000</span>
+        </div>
+        <div class="text-right">
+          <span class="text-[9.5px] text-slate-400 block">Formula</span>
+          <span class="text-[10px] font-mono font-semibold text-slate-600">-∑pᵢln(pᵢ)</span>
+        </div>
+      </div>
+
+      <!-- KPI 5: Pielou's Evenness Index (J') -->
+      <div class="card-panel px-3.5 py-2 flex items-center justify-between">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-[#0B5D3B]">Pielou's Evenness (J')</p>
+          <div class="flex items-baseline gap-1.5 mt-0.5">
+            <span id="kpi-pielou" class="text-lg font-extrabold font-mono text-[#0B5D3B]">0.000</span>
+            <span id="kpi-pielou-badge" class="text-[9.5px] font-semibold px-1.5 py-0.2 rounded bg-teal-50 text-teal-800 border border-teal-200">N/A</span>
+          </div>
+          <span id="kpi-pielou-scale" class="text-[10px] text-slate-400 font-mono block">Scale: 0.00–1.00</span>
+        </div>
+        <div class="text-right">
+          <span class="text-[9.5px] text-slate-400 block">Formula</span>
+          <span class="text-[10px] font-mono font-semibold text-slate-600">H' / ln(S)</span>
+        </div>
+      </div>
+
+      <!-- KPI 6: Dominant Species (Top IVI) -->
+      <div class="card-panel px-3.5 py-2 flex items-center justify-between">
+        <div class="min-w-0 pr-1">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-[#0B5D3B]">Dominant Species (IVI)</p>
+          <div id="kpi-top-species" class="text-xs font-bold italic text-[#073B3A] truncate mt-0.5" title="—">
+            —
+          </div>
+          <span id="kpi-top-common" class="text-[10px] text-slate-500 block truncate">No records</span>
+        </div>
+        <div class="text-right shrink-0">
+          <span class="text-[9.5px] text-slate-400 block">IVI / 300</span>
+          <span id="kpi-top-ivi" class="text-sm font-mono font-extrabold text-[#D95F02]">0.0%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. PRIMARY REQUIRED THESIS CHARTS ROW -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 flex-1 min-h-0">
+      
+      <!-- CHART 1: Trees Recorded per Plot -->
+      <div class="card-panel p-3 lg:col-span-5 flex flex-col justify-between min-h-0 overflow-hidden">
+        <div class="flex items-start justify-between gap-2 mb-1.5 shrink-0">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wide text-[#073B3A]">Trees Recorded per Plot</h2>
+            <p class="text-[11px] text-slate-500 mt-0.5">
+              Total Plots: <strong id="chart1-plot-badge" class="text-slate-700 font-mono">0 Plots</strong> &nbsp;•&nbsp; <span id="chart1-mean-badge" class="font-mono font-semibold text-[#D95F02]">Mean: 0.0 trees/plot</span>
+            </p>
+          </div>
+          <div class="flex items-center gap-2.5 text-[10px] font-semibold text-slate-600 shrink-0">
+            <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-xs bg-[#073B3A] inline-block"></i>Site 1</span>
+            <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-xs bg-[#8EE3CE] inline-block"></i>Site 2</span>
+            <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-xs bg-[#009E49] inline-block"></i>Site 3</span>
+          </div>
+        </div>
+        <div id="chart-plots-container" class="chart-well w-full flex-1 min-h-[160px] relative overflow-hidden"></div>
+      </div>
+
+      <!-- CHART 2: DBH Size-Class Distribution -->
+      <div class="card-panel p-3 lg:col-span-4 flex flex-col justify-between min-h-0 overflow-hidden">
+        <div class="flex items-start justify-between gap-2 mb-1.5 shrink-0">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wide text-[#073B3A]">DBH Size-Class Distribution (%)</h2>
+            <p class="text-[11px] text-slate-500 mt-0.5">
+              Across <strong id="chart2-plot-badge" class="text-slate-700 font-mono">0 Plots</strong> • Stand regeneration &amp; maturity cohorts
+            </p>
+          </div>
+          <span class="text-[10px] font-mono font-semibold bg-[#F2F5F4] text-slate-600 px-2 py-0.5 rounded-md border border-[#E3EAE7] shrink-0">
+            n = <span id="chart2-n">0</span>
+          </span>
+        </div>
+        <div id="chart-dbh-container" class="chart-well w-full flex-1 min-h-[160px] relative overflow-hidden"></div>
+      </div>
+
+      <!-- CHART 3: Tree Origin Status -->
+      <div class="card-panel p-3 lg:col-span-3 flex flex-col justify-between min-h-0 overflow-hidden">
+        <div class="flex items-start justify-between gap-2 mb-1.5 shrink-0">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wide text-[#073B3A]">Tree Origin Status</h2>
+            <p class="text-[11px] text-slate-500 mt-0.5">
+              Endemic / Native / Exotic
+            </p>
+          </div>
+        </div>
+        <div id="chart-origin-container" class="chart-well w-full flex-1 min-h-[160px] relative overflow-hidden"></div>
+      </div>
+
+    </section>
+
+    <!-- 4. ECOLOGICAL DOMINANCE (IVI), SPATIAL GPS MAP / ALLOMETRY & SCROLLABLE DATA TABLES -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 flex-1 min-h-0">
+      
+      <!-- CHART 4: Top Species Importance Value -->
+      <div class="card-panel p-3 lg:col-span-4 flex flex-col justify-between min-h-0 overflow-hidden">
+        <div class="flex items-start justify-between gap-2 mb-1.5 shrink-0">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wide text-[#073B3A]">Top Species Importance Value</h2>
+            <p class="text-[11px] text-slate-500 mt-0.5">
+              RDe + RF + RDo (Top 8 species) <span class="ml-1 px-1.5 py-0.2 text-[9.5px] font-bold bg-amber-100 text-[#D95F02] rounded">IVI (300%)</span>
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5 text-[9.5px] font-semibold text-slate-600 shrink-0">
+            <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-xs bg-[#0B5D3B] inline-block"></i>RDe</span>
+            <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-xs bg-[#2C7BB6] inline-block"></i>RF</span>
+            <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-xs bg-[#D95F02] inline-block"></i>RDo</span>
+            <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-xs bg-white border border-slate-300 inline-block"></i>IVI</span>
+          </div>
+        </div>
+        <div id="chart-ivi-container" class="chart-well w-full flex-1 min-h-[175px] relative overflow-hidden"></div>
+      </div>
+
+      <!-- CHART 5: Spatial GPS Coordinates & Allometry -->
+      <div class="card-panel p-3 lg:col-span-3 flex flex-col justify-between min-h-0 overflow-hidden">
+        <div class="flex items-start justify-between gap-1.5 mb-1.5 shrink-0">
+          <div class="min-w-0">
+            <h2 id="env-title" class="text-xs font-extrabold uppercase tracking-wide text-[#073B3A] truncate">Spatial GPS Coordinates</h2>
+            <p id="env-subtitle" class="text-[10.5px] text-slate-500 mt-0.5 truncate">
+              Plot clusters (~10.41°N, 125.00°E)
+            </p>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[9.5px]">
+              <button id="view-mode-map" type="button" class="px-1.5 py-0.5 rounded-md font-bold bg-white text-[#073B3A] shadow-xs cursor-pointer">GIS Map</button>
+              <button id="view-mode-allometry" type="button" class="px-1.5 py-0.5 rounded-md font-medium text-slate-500 hover:text-slate-800 cursor-pointer">Allometry</button>
+            </div>
+            <button id="btn-full-view-env" type="button" class="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-[#E5F6EE] hover:border-[#0B5D3B] text-slate-700 hover:text-[#0B5D3B] transition cursor-pointer" title="Open Full View">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div id="chart-map-container" class="chart-well w-full flex-1 min-h-[175px] relative overflow-hidden"></div>
+        <div id="chart-allometry-container" class="chart-well w-full flex-1 min-h-[175px] relative hidden overflow-hidden"></div>
+      </div>
+
+      <!-- TABBED PANEL: Tab 1 (Species IVI & Diversity Table) | Tab 2 (Field Tree Log) -->
+      <div class="card-panel p-3 lg:col-span-5 flex flex-col justify-between min-h-0 overflow-hidden">
+        <div class="flex items-center justify-between gap-2 mb-1.5 shrink-0">
+          <div class="inline-flex rounded-lg border border-slate-200 bg-[#F2F5F4] p-0.5 text-[10.5px] shrink-0">
+            <button id="tab-btn-ivi" type="button" class="px-2.5 py-1 rounded-md font-bold bg-white text-[#2C7BB6] shadow-xs cursor-pointer transition">
+              Species IVI &amp; Diversity Table
+            </button>
+            <button id="tab-btn-log" type="button" class="px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 cursor-pointer transition">
+              Field Tree Log (<span id="tab-log-count">0</span>)
+            </button>
+          </div>
+
+          <div class="relative min-w-0 flex-1 max-w-[190px]">
+            <input type="text" id="table-search" placeholder="Search species, plot..." class="text-xs bg-[#F2F5F4] border border-slate-200 rounded-lg pl-7 pr-2 py-1 w-full focus:outline-none focus:ring-2 focus:ring-[#077A3D]" />
+            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2 top-1.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="M21 21l-4.35-4.35"></path>
+            </svg>
+          </div>
+        </div>
+
+        <!-- TAB 1 CONTENT: Species IVI & Diversity Summary Table -->
+        <div id="panel-ivi-table" class="flex-1 flex flex-col overflow-hidden border border-[#E3EAE7] rounded-xl bg-[#F2F5F4]">
+          <div id="ivi-table-scroll" class="overflow-auto custom-scroll flex-1">
+            <table class="w-full text-left border-collapse text-[10.5px]">
+              <thead class="bg-[#F2F5F4] text-slate-500 sticky top-0 z-10 border-b border-slate-200">
+                <tr>
+                  <th class="py-1.5 px-2 font-semibold">#</th>
+                  <th class="py-1.5 px-2 font-semibold">Species (Common / <span class="italic">Scientific</span>)</th>
+                  <th class="py-1.5 px-1.5 font-semibold">Origin</th>
+                  <th class="py-1.5 px-1.5 font-semibold text-right" title="Tree Count">n</th>
+                  <th class="py-1.5 px-1.5 font-semibold text-right" title="Plot Frequency">f</th>
+                  <th class="py-1.5 px-1.5 font-semibold text-right" title="Basal Area in m²">BA(m²)</th>
+                  <th class="py-1.5 px-1.5 font-semibold text-right text-[#0B5D3B]" title="Relative Density (%)">RDe%</th>
+                  <th class="py-1.5 px-1.5 font-semibold text-right text-[#2C7BB6]" title="Relative Frequency (%)">RF%</th>
+                  <th class="py-1.5 px-1.5 font-semibold text-right text-[#D95F02]" title="Relative Dominance (%)">RDo%</th>
+                  <th class="py-1.5 px-2 font-bold text-right text-[#073B3A]" title="Importance Value Index = RDe + RF + RDo">IVI</th>
+                </tr>
+              </thead>
+              <tbody id="ivi-table-body" class="divide-y divide-slate-200/70 bg-white">
+                <!-- Populated dynamically via JS -->
+              </tbody>
+            </table>
+          </div>
+          <div class="bg-[#F2F5F4] border-t border-slate-200 px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-600 shrink-0">
+            <div class="flex items-center gap-2">
+              <span id="ivi-scroll-count" class="text-slate-500">All 0 species scrollable</span>
+              <button id="btn-scroll-ivi" type="button" class="px-2 py-0.5 rounded bg-[#E5F6EE] text-[#0B5D3B] border border-[#BDE7D2] font-sans font-semibold text-[10px] hover:bg-[#D2EFE1] transition cursor-pointer">
+                Scroll Down ↓
+              </button>
+            </div>
+            <div>
+              H' = <strong class="text-[#0B5D3B]"><span id="footer-shannon">0.000</span></strong> •
+              J' = <strong class="text-teal-700"><span id="footer-pielou">0.000</span></strong> •
+              ∑IVI = <strong id="footer-ivi-sum" class="text-[#073B3A]">0.0%</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2 CONTENT: Individual Tree Field Inventory Log -->
+        <div id="panel-log-table" class="hidden flex-1 flex-col overflow-hidden border border-[#E3EAE7] rounded-xl bg-[#F2F5F4]">
+          <div id="log-table-scroll" class="overflow-auto custom-scroll flex-1">
+            <table class="w-full text-left border-collapse text-[10px]">
+              <thead class="bg-[#F2F5F4] text-slate-500 sticky top-0 z-10 border-b border-slate-200">
+                <tr>
+                  <th class="py-1.5 px-1.5 font-semibold">Dataset / Plot</th>
+                  <th class="py-1.5 px-1.5 font-semibold">Species</th>
+                  <th class="py-1.5 px-1.5 font-semibold">Origin</th>
+                  <th class="py-1.5 px-1.5 font-semibold text-right">DBH / Ht</th>
+                  <th class="py-1.5 px-1.5 font-semibold">GPS</th>
+                  <th class="py-1.5 px-1.5 font-semibold">Recorder</th>
+                </tr>
+              </thead>
+              <tbody id="inventory-table-body" class="divide-y divide-slate-200/70 bg-white">
+                <!-- Populated dynamically via JS -->
+              </tbody>
+            </table>
+          </div>
+          <div class="bg-[#F2F5F4] border-t border-slate-200 px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-600 shrink-0">
+            <div class="flex items-center gap-2">
+              <span id="log-scroll-count" class="text-slate-500">All 0 entries scrollable</span>
+              <button id="btn-scroll-log" type="button" class="px-2 py-0.5 rounded bg-[#E5F6EE] text-[#0B5D3B] border border-[#BDE7D2] font-sans font-semibold text-[10px] hover:bg-[#D2EFE1] transition cursor-pointer">
+                Scroll Down ↓
+              </button>
+            </div>
+            <div class="text-slate-500">
+              Use filters or Export CSV for complete log
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </div>
+
+  <!-- MODAL: Add / Edit Thesis Field Record -->
+  <div id="add-record-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-lg w-full p-5">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+        <div>
+          <h3 id="record-modal-title" class="text-base font-bold text-[#073B3A]">Add Field Inventory Record</h3>
+          <p id="record-modal-subtitle" class="text-xs text-slate-500">Appends to existing datasets in localStorage without deleting existing records.</p>
+        </div>
+        <button id="btn-close-modal" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2 cursor-pointer">&times;</button>
+      </div>
+
+      <form id="add-record-form" class="grid grid-cols-2 gap-3 text-xs">
+        <input type="hidden" name="editId" value="" />
+        <div class="col-span-2 grid grid-cols-2 gap-3 bg-[#F0F9F4] p-2.5 rounded-lg border border-[#BDE7D2]">
+          <div>
+            <label class="block font-semibold text-[#0B5D3B] mb-1">Dataset / Study Area</label>
+            <select id="modal-dataset-select" name="dataset" class="w-full border border-[#BDE7D2] rounded-md px-2.5 py-1.5 bg-white font-semibold text-slate-800">
+              <option value="__NEW__">+ Create New Dataset...</option>
+            </select>
+          </div>
+          <div id="new-dataset-wrapper" class="hidden">
+            <label class="block font-semibold text-[#0B5D3B] mb-1">New Dataset Name</label>
+            <input type="text" id="modal-new-dataset" placeholder="e.g., Biliran" class="w-full border border-[#BDE7D2] rounded-md px-2.5 py-1.5 bg-white" />
+          </div>
+          <div id="dataset-hint-box" class="flex items-center text-[11px] text-slate-600 leading-snug">
+            Entries append safely without deleting or overwriting existing records.
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Site <span class="text-[10px] font-normal text-slate-400">(Number + Description)</span></label>
+          <div class="flex items-center gap-1">
+            <span class="text-[11px] font-semibold text-slate-500 shrink-0">Site</span>
+            <input type="number" step="1" name="siteNum" required value="1" placeholder="1" class="w-14 border border-slate-200 rounded-md px-2 py-1.5 bg-slate-50 font-mono text-center" />
+            <input type="text" name="siteDesc" placeholder="e.g., Lowland Dipterocarp" class="w-full border border-slate-200 rounded-md px-2 py-1.5 bg-slate-50" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Plot Number</label>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[11px] font-semibold text-slate-500 shrink-0">Plot</span>
+            <input type="number" step="1" name="plotNum" required value="1" placeholder="1" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-slate-50 font-mono" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Common Name</label>
+          <input type="text" name="commonName" required placeholder="e.g., White Lauan" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Scientific Name</label>
+          <input type="text" name="scientificName" required placeholder="e.g., Shorea contorta" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 italic" />
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Tree Identification / Origin</label>
+          <select name="origin" required class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-slate-50">
+            <option value="Endemic">Endemic</option>
+            <option value="Native">Native</option>
+            <option value="Exotic">Exotic</option>
+            <option value="NA">NA</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Recorder Name</label>
+          <input type="text" name="recorder" required placeholder="e.g., M. Santos" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5" />
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">DBH (cm)</label>
+          <input type="number" step="0.1" min="1" max="250" name="dbh" required placeholder="e.g., 34.5" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 font-mono" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Total Height (m)</label>
+          <input type="number" step="0.1" min="1" max="80" name="height" required placeholder="e.g., 18.2" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 font-mono" />
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Latitude (°N)</label>
+          <input type="number" step="0.0001" name="lat" required value="10.4152" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 font-mono" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Longitude (°E)</label>
+          <input type="number" step="0.0001" name="lng" required value="125.0045" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 font-mono" />
+        </div>
+
+        <div class="col-span-2 flex justify-end gap-2 pt-3 border-t border-slate-100 mt-1">
+          <button type="button" id="btn-cancel-modal" class="px-3 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium cursor-pointer">Cancel</button>
+          <button type="submit" id="btn-submit-record" class="px-4 py-1.5 rounded-md bg-[#0B5D3B] hover:bg-[#073B3A] text-white font-semibold shadow-xs cursor-pointer">Save Tree Record</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Create New Dataset -->
+  <div id="add-dataset-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-lg w-full p-5">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+        <div>
+          <h3 class="text-base font-bold text-[#073B3A]">Create New Thesis Dataset</h3>
+          <p class="text-xs text-slate-500">Register a new province or watershed dataset while keeping existing records intact.</p>
+        </div>
+        <button id="btn-close-dataset-modal" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2 cursor-pointer">&times;</button>
+      </div>
+
+      <form id="add-dataset-form" class="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">New Dataset Name</label>
+          <input type="text" name="datasetName" required placeholder="e.g., Biliran Watershed" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 font-semibold text-slate-800" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Region / Location Note</label>
+          <input type="text" name="locationNote" placeholder="e.g., Northern Leyte / Biliran" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5" />
+        </div>
+
+        <div class="col-span-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+          <label class="inline-flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+            <input type="checkbox" id="ds-include-starter" name="includeStarter" class="rounded border-slate-300 text-[#0B5D3B] focus:ring-[#0B5D3B]" />
+            <span>Add a starter tree record now (optional — leave unchecked to register an empty dataset ready for <strong>+ Add Tree</strong>)</span>
+          </label>
+        </div>
+
+        <div id="ds-starter-fields" class="col-span-2 grid grid-cols-2 gap-3 hidden bg-[#F0F9F4] p-2.5 rounded-lg border border-[#BDE7D2]">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Site <span class="text-[10px] font-normal text-slate-400">(Number + Description)</span></label>
+            <div class="flex items-center gap-1">
+              <span class="text-[11px] font-semibold text-slate-500 shrink-0">Site</span>
+              <input type="number" step="1" name="siteNum" value="1" placeholder="1" class="w-14 border border-slate-200 rounded-md px-2 py-1.5 bg-white font-mono text-center" />
+              <input type="text" name="siteDesc" placeholder="e.g., Lowland Dipterocarp" class="w-full border border-slate-200 rounded-md px-2 py-1.5 bg-white" />
+            </div>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Plot Number</label>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-semibold text-slate-500 shrink-0">Plot</span>
+              <input type="number" step="1" name="plotNum" value="1" placeholder="1" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-white font-mono" />
+            </div>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Common Name</label>
+            <input type="text" name="commonName" placeholder="e.g., White Lauan" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-white" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Scientific Name</label>
+            <input type="text" name="scientificName" placeholder="e.g., Shorea contorta" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-white italic" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Tree Origin</label>
+            <select name="origin" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-white">
+              <option value="Endemic">Endemic</option>
+              <option value="Native">Native</option>
+              <option value="Exotic">Exotic</option>
+              <option value="NA">NA</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Recorder Name</label>
+            <input type="text" name="recorder" placeholder="e.g., M. Santos" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-white" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">DBH (cm)</label>
+            <input type="number" step="0.1" min="1" max="250" name="dbh" value="28.0" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-white font-mono" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Total Height (m)</label>
+            <input type="number" step="0.1" min="1" max="80" name="height" value="16.5" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-white font-mono" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Latitude (°N)</label>
+            <input type="number" step="0.0001" name="lat" value="10.4150" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-white font-mono" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Longitude (°E)</label>
+            <input type="number" step="0.0001" name="lng" value="125.0040" class="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-white font-mono" />
+          </div>
+        </div>
+
+        <div class="col-span-2 flex justify-end gap-2 pt-3 border-t border-slate-100 mt-1">
+          <button type="button" id="btn-cancel-dataset-modal" class="px-3 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium cursor-pointer">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 rounded-md bg-[#0B5D3B] hover:bg-[#073B3A] text-white font-semibold shadow-xs cursor-pointer">Create Dataset</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Full View Lightbox for Spatial GPS Coordinates & Height vs. DBH Allometry -->
+  <div id="full-view-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 sm:p-6">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl h-[82vh] flex flex-col overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="full-view-badge" class="px-2 py-0.5 text-[10px] font-bold uppercase bg-[#E5F6EE] text-[#0B5D3B] rounded">GIS Map</span>
+          <div>
+            <h3 id="full-view-title" class="text-base font-bold text-[#073B3A]">Spatial GPS Coordinates — Full View</h3>
+            <p id="full-view-subtitle" class="text-xs text-slate-500">Interactive coordinate scatter • Hover points for tree species, DBH, height &amp; GPS details</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <div class="hidden md:flex items-center gap-3 text-[11px] font-semibold text-slate-600 bg-white px-3 py-1 rounded-lg border border-slate-200">
+            <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#36D6A8] inline-block"></i>Endemic</span>
+            <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#073B3A] inline-block"></i>Native</span>
+            <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#009E49] inline-block"></i>Exotic</span>
+            <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#64748B] inline-block"></i>NA</span>
+          </div>
+          <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
+            <button id="full-mode-map" type="button" class="px-3 py-1 rounded-md font-semibold bg-white text-[#0B5D3B] shadow-xs cursor-pointer">Spatial GPS Coordinates</button>
+            <button id="full-mode-allometry" type="button" class="px-3 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 cursor-pointer">Height vs. DBH Allometry</button>
+          </div>
+          <button id="btn-close-full-view" type="button" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+            Close (ESC)
+          </button>
+        </div>
+      </div>
+      <div class="flex-1 p-4 bg-[#F2F5F4] min-h-0 flex flex-col">
+        <div id="full-view-canvas" class="w-full h-full bg-white rounded-xl border border-slate-200 overflow-hidden relative"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-msg" class="fixed bottom-4 right-4 bg-[#073B3A] text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50">
+    Action completed
+  </div>
+
+  <script>
+    /**
+     * CLEAN TREE SPECIES INVENTORY & DIVERSITY DASHBOARD
+     * Zero sample data — starts completely blank with localStorage persistence,
+     * ecological diversity engine (H', J', IVI), dual-donut Origin Status chart,
+     * responsive SVG visualizations, inline record editing, and dataset management.
+     */
+
+    const STORAGE_KEY = 'clean_forest_inventory_custom_entries_v1';
+    const DATASETS_STORAGE_KEY = 'clean_forest_inventory_custom_datasets_v1';
+
+    function loadSavedCustomEntries() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (err) {
+        console.warn('Unable to read saved entries from localStorage:', err);
+        return [];
+      }
+    }
+
+    function loadSavedCustomDatasets() {
+      try {
+        const raw = localStorage.getItem(DATASETS_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (err) {
+        console.warn('Unable to read saved datasets from localStorage:', err);
+        return [];
+      }
+    }
+
+    function saveCustomEntries(entries) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      } catch (err) {
+        console.warn('Unable to persist custom entries to localStorage:', err);
+      }
+    }
+
+    function saveCustomDatasets(datasets) {
+      try {
+        localStorage.setItem(DATASETS_STORAGE_KEY, JSON.stringify(datasets));
+      } catch (err) {
+        console.warn('Unable to persist custom datasets to localStorage:', err);
+      }
+    }
+
+    // DOM Elements
+    const filterDataset = document.getElementById('filter-dataset');
+    const filterSite = document.getElementById('filter-site');
+    const filterPlot = document.getElementById('filter-plot');
+    const filterOrigin = document.getElementById('filter-origin');
+    const filterRecorder = document.getElementById('filter-recorder');
+    const tableSearch = document.getElementById('table-search');
+    const tooltip = document.getElementById('chart-tooltip');
+    const btnRestoreDefault = document.getElementById('btn-restore-default');
+
+    // Design Palette
+    const SITE_COLORS = {
+      'Site 1': '#073B3A',
+      'Site 2': '#8EE3CE',
+      'Site 3': '#009E49'
+    };
+
+    const ORIGIN_COLORS = {
+      'Endemic': '#36D6A8',
+      'Native': '#073B3A',
+      'Exotic': '#009E49',
+      'NA': '#64748B'
+    };
+
+    const SCATTER_ORIGIN_COLORS = {
+      'Endemic': '#0B5D3B',
+      'Native': '#2C7BB6',
+      'Exotic': '#D95F02',
+      'NA': '#64748B'
+    };
+
+    const DBH_CLASSES = [
+      { key: '<10cm', label: '< 10 cm', sub: 'Saplings / Regen', color: '#9BE17A', test: d => d < 10 },
+      { key: '10-30cm', label: '10 – 30 cm', sub: 'Poles / Understory', color: '#9BE17A', test: d => d >= 10 && d <= 30 },
+      { key: '31-60cm', label: '31 – 60 cm', sub: 'Mature Canopy', color: '#9BE17A', test: d => d > 30 && d <= 60 },
+      { key: '>60cm', label: '> 60 cm', sub: 'Emergent / Old-Growth', color: '#9BE17A', test: d => d > 60 }
+    ];
+
+    const SITE_PALETTE = ['#073B3A', '#8EE3CE', '#009E49', '#0D9488', '#2C7BB6', '#059669'];
+    function getSiteColor(siteLabel) {
+      const base = (siteLabel || '').split(' (')[0].trim();
+      if (SITE_COLORS[base]) return SITE_COLORS[base];
+      const num = parseInt(base.replace(/\D/g, ''), 10);
+      if (!isNaN(num) && num > 0) return SITE_PALETTE[(num - 1) % SITE_PALETTE.length];
+      return '#073B3A';
+    }
+
+    function formatSiteLabel(numVal, descVal) {
+      const cleanNum = (numVal ?? '').toString().trim() || '1';
+      const cleanDesc = (descVal ?? '').toString().trim();
+      return cleanDesc ? `Site ${cleanNum} (${cleanDesc})` : `Site ${cleanNum}`;
+    }
+
+    function formatPlotLabel(numVal) {
+      const cleanNum = (numVal ?? '').toString().trim() || '1';
+      return `Plot ${cleanNum}`;
+    }
+
+    // Application State (Pure blank workspace with zero sample data)
+    let customDatasets = loadSavedCustomDatasets();
+    let customEntries = loadSavedCustomEntries();
+    let treeDataset = [...customEntries];
+    let envChartMode = 'map'; // 'map' | 'allometry'
+
+    const btnDeleteDataset = document.getElementById('btn-delete-dataset');
+    const deleteDatasetPopover = document.getElementById('delete-dataset-popover');
+    const deleteDatasetMsg = document.getElementById('delete-dataset-msg');
+
+    function syncDeleteDatasetButton() {
+      if (!btnDeleteDataset) return;
+      const val = filterDataset.value;
+      const canDelete = Boolean(val && val !== 'ALL');
+      btnDeleteDataset.disabled = !canDelete;
+      if (canDelete) {
+        btnDeleteDataset.classList.remove('opacity-40', 'cursor-not-allowed');
+        btnDeleteDataset.classList.add('cursor-pointer', 'hover:bg-rose-100');
+        btnDeleteDataset.title = `Delete "${val}" dataset`;
+      } else {
+        btnDeleteDataset.classList.add('opacity-40', 'cursor-not-allowed');
+        btnDeleteDataset.classList.remove('cursor-pointer', 'hover:bg-rose-100');
+        btnDeleteDataset.title = 'Select a dataset to delete';
+      }
+    }
+
+    function syncRestoreButton() {
+      if (customEntries.length > 0 || customDatasets.length > 0) {
+        btnRestoreDefault.classList.remove('hidden');
+      } else {
+        btnRestoreDefault.classList.add('hidden');
+      }
+    }
+
+    function getAvailableDatasetsList() {
+      return [...new Set([
+        ...customDatasets,
+        ...treeDataset.map(d => d.dataset)
+      ])];
+    }
+
+    // Initialize Filter Dropdowns & Modal Dataset Options scoped to the selected Dataset
+    function populateFilterOptions() {
+      const datasets = getAvailableDatasetsList();
+      const currentDs = filterDataset.value;
+
+      if (datasets.length === 0) {
+        filterDataset.innerHTML = `<option value="ALL"></option>`;
+        filterDataset.value = 'ALL';
+      } else {
+        filterDataset.innerHTML =
+          (datasets.length > 1 ? `<option value="ALL">All Datasets (${datasets.length})</option>` : '') +
+          datasets.map(ds => `<option value="${ds}">${ds}</option>`).join('');
+        if ([...filterDataset.options].some(o => o.value === currentDs)) {
+          filterDataset.value = currentDs;
+        } else {
+          filterDataset.value = datasets[0];
+        }
+      }
+      syncDeleteDatasetButton();
+
+      const modalDsSelect = document.getElementById('modal-dataset-select');
+      if (modalDsSelect) {
+        const prevModalDs = modalDsSelect.value;
+        modalDsSelect.innerHTML =
+          datasets.map(ds => `<option value="${ds}">${ds}</option>`).join('') +
+          `<option value="__NEW__">+ Create New Dataset...</option>`;
+        if (datasets.length === 0) {
+          modalDsSelect.value = '__NEW__';
+        } else if ([...modalDsSelect.options].some(o => o.value === prevModalDs)) {
+          modalDsSelect.value = prevModalDs;
+        } else if (filterDataset.value !== 'ALL') {
+          modalDsSelect.value = filterDataset.value;
+        }
+      }
+
+      const activeDataset = filterDataset.value;
+      const datasetScopedRecords = activeDataset === 'ALL'
+        ? treeDataset
+        : treeDataset.filter(d => d.dataset === activeDataset);
+
+      const sites = [...new Set(datasetScopedRecords.map(d => d.site))].sort();
+      const plots = [...new Set(datasetScopedRecords.map(d => d.plot))].sort((a, b) => {
+        return parseInt(a.replace(/\D/g, '')) - parseInt(b.replace(/\D/g, ''));
+      });
+      const origins = ['Endemic', 'Native', 'Exotic', 'NA'].filter(o =>
+        datasetScopedRecords.some(d => d.origin === o)
+      );
+      const recorders = [...new Set(datasetScopedRecords.map(d => d.recorder))].sort();
+
+      const currentSite = filterSite.value || 'ALL';
+      const currentPlot = filterPlot.value || 'ALL';
+      const currentOrigin = filterOrigin.value || 'ALL';
+      const currentRec = filterRecorder.value || 'ALL';
+
+      if (datasetScopedRecords.length === 0) {
+        filterSite.innerHTML = `<option value="ALL"></option>`;
+        filterPlot.innerHTML = `<option value="ALL"></option>`;
+        filterOrigin.innerHTML = `<option value="ALL"></option>`;
+        filterRecorder.innerHTML = `<option value="ALL"></option>`;
+        filterSite.value = 'ALL';
+        filterPlot.value = 'ALL';
+        filterOrigin.value = 'ALL';
+        filterRecorder.value = 'ALL';
+        return;
+      }
+
+      filterSite.innerHTML = `<option value="ALL">All Sites (${sites.length})</option>` +
+        sites.map(s => `<option value="${s}">${s}</option>`).join('');
+      filterSite.value = [...filterSite.options].some(o => o.value === currentSite) ? currentSite : 'ALL';
+
+      filterPlot.innerHTML = `<option value="ALL">All Plots (${plots.length})</option>` +
+        plots.map(p => `<option value="${p}">${p}</option>`).join('');
+      filterPlot.value = [...filterPlot.options].some(o => o.value === currentPlot) ? currentPlot : 'ALL';
+
+      filterOrigin.innerHTML = `<option value="ALL">All Origins (${origins.length})</option>` +
+        origins.map(o => `<option value="${o}">${o === 'NA' ? 'NA' : `${o} Only`}</option>`).join('');
+      filterOrigin.value = [...filterOrigin.options].some(o => o.value === currentOrigin) ? currentOrigin : 'ALL';
+
+      filterRecorder.innerHTML = `<option value="ALL">All Recorders (${recorders.length})</option>` +
+        recorders.map(r => `<option value="${r}">${r}</option>`).join('');
+      filterRecorder.value = [...filterRecorder.options].some(o => o.value === currentRec) ? currentRec : 'ALL';
+    }
+
+    function getFilteredData() {
+      const datasetVal = filterDataset.value;
+      const siteVal = filterSite.value;
+      const plotVal = filterPlot.value;
+      const originVal = filterOrigin.value;
+      const recVal = filterRecorder.value;
+
+      return treeDataset.filter(item => {
+        if (datasetVal !== 'ALL' && item.dataset !== datasetVal) return false;
+        if (siteVal !== 'ALL' && item.site !== siteVal) return false;
+        if (plotVal !== 'ALL' && item.plot !== plotVal) return false;
+        if (originVal !== 'ALL' && item.origin !== originVal) return false;
+        if (recVal !== 'ALL' && item.recorder !== recVal) return false;
+        return true;
+      });
+    }
+
+    function showTooltip(evt, html) {
+      tooltip.innerHTML = html;
+      tooltip.style.opacity = '1';
+      moveTooltip(evt);
+    }
+
+    function moveTooltip(evt) {
+      const pad = 14;
+      let x = evt.clientX + pad;
+      let y = evt.clientY + pad;
+      const rect = tooltip.getBoundingClientRect();
+      if (x + rect.width > window.innerWidth - 10) {
+        x = evt.clientX - rect.width - pad;
+      }
+      if (y + rect.height > window.innerHeight - 10) {
+        y = evt.clientY - rect.height - pad;
+      }
+      tooltip.style.left = x + 'px';
+      tooltip.style.top = y + 'px';
+    }
+
+    function hideTooltip() {
+      tooltip.style.opacity = '0';
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast-msg');
+      toast.textContent = message;
+      toast.style.opacity = '1';
+      setTimeout(() => {
+        toast.style.opacity = '0';
+      }, 2600);
+    }
+
+    /**
+     * ECOLOGICAL INDICES ENGINE
+     * Computes Shannon-Wiener Diversity (H'), Pielou's Evenness (J'),
+     * and Species Importance Value Index (IVI = RDe + RF + RDo).
+     */
+    function computeEcologicalMetrics(data) {
+      const N = data.length;
+      if (N === 0) {
+        return {
+          shannonH: 0,
+          shannonMax: 0,
+          pielouJ: 0,
+          speciesList: [],
+          totalBasalArea: 0,
+          meanDbh: 0,
+          meanHeight: 0
+        };
+      }
+
+      const speciesMap = new Map();
+      let totalBasalArea = 0;
+      let sumDbh = 0;
+      let sumHeight = 0;
+
+      data.forEach(tree => {
+        const ba = Math.PI * Math.pow(tree.dbh / 200, 2);
+        totalBasalArea += ba;
+        sumDbh += tree.dbh;
+        sumHeight += tree.height;
+
+        if (!speciesMap.has(tree.scientificName)) {
+          speciesMap.set(tree.scientificName, {
+            scientificName: tree.scientificName,
+            commonName: tree.commonName,
+            origin: tree.origin,
+            stems: 0,
+            plots: new Set(),
+            basalArea: 0
+          });
+        }
+        const sp = speciesMap.get(tree.scientificName);
+        sp.stems += 1;
+        sp.plots.add(`${tree.dataset}::${tree.plot}`);
+        sp.basalArea += ba;
+      });
+
+      const S = speciesMap.size;
+
+      let shannonH = 0;
+      speciesMap.forEach(sp => {
+        const pi = sp.stems / N;
+        if (pi > 0) {
+          shannonH -= pi * Math.log(pi);
+        }
+      });
+
+      const shannonMax = S > 1 ? Math.log(S) : 0;
+      const pielouJ = S > 1 && shannonMax > 0 ? shannonH / shannonMax : 0;
+
+      let sumPlotFrequencies = 0;
+      speciesMap.forEach(sp => {
+        sumPlotFrequencies += sp.plots.size;
+      });
+
+      const speciesList = Array.from(speciesMap.values()).map(sp => {
+        const rDe = (sp.stems / N) * 100;
+        const rF = sumPlotFrequencies > 0 ? (sp.plots.size / sumPlotFrequencies) * 100 : 0;
+        const rDo = totalBasalArea > 0 ? (sp.basalArea / totalBasalArea) * 100 : 0;
+        const ivi = rDe + rF + rDo;
+
+        return {
+          scientificName: sp.scientificName,
+          commonName: sp.commonName,
+          origin: sp.origin,
+          stems: sp.stems,
+          frequency: sp.plots.size,
+          basalArea: sp.basalArea,
+          rDe,
+          rF,
+          rDo,
+          ivi
+        };
+      });
+
+      speciesList.sort((a, b) => b.ivi - a.ivi);
+
+      return {
+        shannonH,
+        shannonMax,
+        pielouJ,
+        speciesList,
+        totalBasalArea,
+        meanDbh: sumDbh / N,
+        meanHeight: sumHeight / N
+      };
+    }
+
+    // Update KPI Cards & Header Dataset Pill
+    function updateKPIs(data, eco) {
+      const uniquePlots = new Set(data.map(d => `${d.dataset}::${d.plot}`));
+      const uniqueSites = new Set(data.map(d => d.site));
+      const totalTrees = data.length;
+
+      const activeDs = filterDataset.value;
+      const presentDatasets = getAvailableDatasetsList();
+      const badgeEl = document.getElementById('header-dataset-badge');
+      if (activeDs === 'ALL') {
+        badgeEl.textContent = presentDatasets.length > 1
+          ? `All Datasets (${presentDatasets.length})`
+          : (presentDatasets[0] || 'No Dataset');
+      } else {
+        badgeEl.textContent = activeDs;
+      }
+
+      document.getElementById('kpi-plots').textContent = uniquePlots.size;
+      document.getElementById('kpi-sites-sub').textContent = `${uniqueSites.size} Site${uniqueSites.size === 1 ? '' : 's'}`;
+      document.getElementById('chart1-plot-badge').textContent = `${uniquePlots.size} Plot${uniquePlots.size === 1 ? '' : 's'}`;
+      document.getElementById('chart2-plot-badge').textContent = `${uniquePlots.size} Plot${uniquePlots.size === 1 ? '' : 's'}`;
+      document.getElementById('chart2-n').textContent = totalTrees;
+      document.getElementById('tab-log-count').textContent = totalTrees;
+
+      document.getElementById('kpi-trees').textContent = totalTrees;
+      const avgPerPlot = uniquePlots.size > 0 ? (totalTrees / uniquePlots.size).toFixed(1) : '0.0';
+      document.getElementById('kpi-density').textContent = `${avgPerPlot}/plot`;
+      document.getElementById('kpi-species-count').textContent = `${eco.speciesList.length} spp.`;
+
+      if (totalTrees === 0) {
+        document.getElementById('kpi-dbh').textContent = '0.0 cm';
+        document.getElementById('kpi-dbh-range').textContent = 'Mean Ht: 0.0m';
+        document.getElementById('kpi-basal-area').textContent = '0.00 m²';
+        document.getElementById('kpi-shannon').textContent = '0.000';
+        document.getElementById('kpi-shannon-max').textContent = "H'max = 0.000";
+        document.getElementById('kpi-shannon-badge').textContent = 'N/A';
+        document.getElementById('kpi-pielou').textContent = '0.000';
+        document.getElementById('kpi-pielou-badge').textContent = 'N/A';
+        document.getElementById('kpi-top-species').textContent = '—';
+        document.getElementById('kpi-top-common').textContent = 'No records';
+        document.getElementById('kpi-top-ivi').textContent = '0.0%';
+        return;
+      }
+
+      document.getElementById('kpi-dbh').textContent = `${eco.meanDbh.toFixed(1)} cm`;
+      document.getElementById('kpi-dbh-range').textContent = `Mean Ht: ${eco.meanHeight.toFixed(1)}m`;
+      document.getElementById('kpi-basal-area').textContent = `${eco.totalBasalArea.toFixed(2)} m²`;
+
+      const H = eco.shannonH;
+      document.getElementById('kpi-shannon').textContent = H.toFixed(3);
+      document.getElementById('kpi-shannon-max').textContent = `H'max = ${eco.shannonMax.toFixed(3)}`;
+      const hBadge = document.getElementById('kpi-shannon-badge');
+      if (H >= 3.0) {
+        hBadge.textContent = 'High';
+        hBadge.className = 'text-[9.5px] font-semibold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-900 border border-emerald-300';
+      } else if (H >= 2.0) {
+        hBadge.textContent = 'Moderate';
+        hBadge.className = 'text-[9.5px] font-semibold px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-800 border border-emerald-200';
+      } else {
+        hBadge.textContent = 'Low';
+        hBadge.className = 'text-[9.5px] font-semibold px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200';
+      }
+
+      const J = eco.pielouJ;
+      document.getElementById('kpi-pielou').textContent = J.toFixed(3);
+      const jBadge = document.getElementById('kpi-pielou-badge');
+      if (J >= 0.75) {
+        jBadge.textContent = 'Even';
+        jBadge.className = 'text-[9.5px] font-semibold px-1.5 py-0.2 rounded bg-teal-50 text-teal-800 border border-teal-200';
+      } else if (J >= 0.50) {
+        jBadge.textContent = 'Moderate';
+        jBadge.className = 'text-[9.5px] font-semibold px-1.5 py-0.2 rounded bg-sky-50 text-sky-800 border border-sky-200';
+      } else {
+        jBadge.textContent = 'Skewed';
+        jBadge.className = 'text-[9.5px] font-semibold px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200';
+      }
+
+      const topSp = eco.speciesList[0];
+      if (topSp) {
+        document.getElementById('kpi-top-species').textContent = topSp.scientificName;
+        document.getElementById('kpi-top-species').title = topSp.scientificName;
+        document.getElementById('kpi-top-common').textContent = topSp.commonName;
+        document.getElementById('kpi-top-ivi').textContent = `${topSp.ivi.toFixed(1)}%`;
+      }
+    }
+
+    // CHART 1: Trees Recorded per Plot
+    function renderPlotsChart(data) {
+      const container = document.getElementById('chart-plots-container');
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(320, rect.width || 560);
+      const height = Math.max(185, rect.height || 200);
+
+      const selectedSite = filterSite.value;
+      const selectedPlot = filterPlot.value;
+
+      const plotMap = new Map();
+      data.forEach(d => {
+        if (!plotMap.has(d.plot)) {
+          plotMap.set(d.plot, { plot: d.plot, site: d.site });
+        }
+      });
+
+      let activePlots = Array.from(plotMap.values())
+        .filter(p => {
+          if (selectedSite !== 'ALL' && p.site !== selectedSite) return false;
+          if (selectedPlot !== 'ALL' && p.plot !== selectedPlot) return false;
+          return true;
+        })
+        .sort((a, b) => parseInt(a.plot.replace(/\D/g, ''), 10) - parseInt(b.plot.replace(/\D/g, ''), 10));
+
+      const countsByPlot = activePlots.map(p => {
+        const treesInPlot = data.filter(d => d.plot === p.plot);
+        return {
+          plot: p.plot,
+          shortLabel: p.plot.replace('Plot ', 'P'),
+          site: p.site,
+          count: treesInPlot.length,
+          meanDbh: treesInPlot.length ? (treesInPlot.reduce((s, x) => s + x.dbh, 0) / treesInPlot.length).toFixed(1) : '0.0'
+        };
+      });
+
+      const margin = { top: 22, right: 16, bottom: 26, left: 32 };
+      const innerW = width - margin.left - margin.right;
+      const innerH = height - margin.top - margin.bottom;
+      const maxCount = Math.max(25, ...countsByPlot.map(d => d.count + 4));
+
+      const meanBadgeEl = document.getElementById('chart1-mean-badge');
+      if (meanBadgeEl) {
+        const avgVal = countsByPlot.length > 0
+          ? countsByPlot.reduce((s, d) => s + d.count, 0) / countsByPlot.length
+          : 0;
+        meanBadgeEl.textContent = `Mean: ${avgVal.toFixed(1)} trees/plot`;
+      }
+
+      let svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+
+      const ticks = 5;
+      for (let i = 0; i <= ticks; i++) {
+        const val = Math.round((maxCount / ticks) * i);
+        const y = margin.top + innerH - (val / maxCount) * innerH;
+        svg += `<line x1="${margin.left}" y1="${y}" x2="${width - margin.right}" y2="${y}" stroke="#DCE5E1" stroke-dasharray="${i === 0 ? '0' : '3,3'}" />`;
+        svg += `<text x="${margin.left - 6}" y="${y + 3.5}" text-anchor="end" font-size="10" fill="#64748B" font-family="JetBrains Mono">${val}</text>`;
+      }
+
+      if (countsByPlot.length > 1) {
+        const avg = countsByPlot.reduce((s, d) => s + d.count, 0) / countsByPlot.length;
+        const avgY = margin.top + innerH - (avg / maxCount) * innerH;
+        svg += `<line x1="${margin.left}" y1="${avgY}" x2="${width - margin.right}" y2="${avgY}" stroke="#D95F02" stroke-width="1.3" stroke-dasharray="4,3" opacity="0.85" />`;
+      }
+
+      const slotW = innerW / Math.max(1, countsByPlot.length);
+      const barW = Math.min(34, Math.max(12, slotW * 0.60));
+
+      countsByPlot.forEach((d, idx) => {
+        const barH = (d.count / maxCount) * innerH;
+        const x = margin.left + idx * slotW + (slotW - barW) / 2;
+        const y = margin.top + innerH - barH;
+        const fill = getSiteColor(d.site);
+
+        svg += `
+          <g class="plot-bar-group cursor-pointer"
+             data-plot="${d.plot}"
+             data-site="${d.site}"
+             data-count="${d.count}"
+             data-dbh="${d.meanDbh}">
+            <rect x="${x}" y="${y}" width="${barW}" height="${Math.max(2, barH)}" rx="4" fill="${fill}" opacity="0.96" class="transition-opacity hover:opacity-85" />
+            <text x="${x + barW / 2}" y="${y - 5}" text-anchor="middle" font-size="10" font-weight="700" font-family="JetBrains Mono" fill="#073B3A">${d.count}</text>
+            <text x="${x + barW / 2}" y="${margin.top + innerH + 14}" text-anchor="middle" font-size="10" font-weight="600" fill="#475569">${d.shortLabel}</text>
+          </g>
+        `;
+      });
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+
+      container.querySelectorAll('.plot-bar-group').forEach(el => {
+        el.addEventListener('mouseenter', evt => {
+          showTooltip(evt, `
+            <div class="font-bold text-emerald-300">${el.dataset.plot} (${el.dataset.site})</div>
+            <div>Trees Recorded: <span class="font-mono font-bold text-white">${el.dataset.count} trees</span></div>
+            <div>Mean Plot DBH: <span class="font-mono text-slate-200">${el.dataset.dbh} cm</span></div>
+            <div class="text-[10px] text-slate-400 mt-1">Click bar to filter by ${el.dataset.plot}</div>
+          `);
+        });
+        el.addEventListener('mousemove', moveTooltip);
+        el.addEventListener('mouseleave', hideTooltip);
+        el.addEventListener('click', () => {
+          filterPlot.value = filterPlot.value === el.dataset.plot ? 'ALL' : el.dataset.plot;
+          updateDashboard();
+        });
+      });
+    }
+
+    // CHART 2: DBH Size-Class Distribution
+    function renderDbhChart(data) {
+      const container = document.getElementById('chart-dbh-container');
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(280, rect.width || 440);
+      const height = Math.max(170, rect.height || 195);
+
+      const total = data.length;
+      const stats = DBH_CLASSES.map(cls => {
+        const count = data.filter(d => cls.test(d.dbh)).length;
+        const pct = total > 0 ? (count / total) * 100 : 0;
+        return { ...cls, count, pct };
+      });
+
+      const margin = { top: 8, right: 16, bottom: 10, left: 112 };
+      const innerW = width - margin.left - margin.right;
+      const innerH = height - margin.top - margin.bottom;
+      const rowH = innerH / stats.length;
+      const barH = Math.min(26, rowH * 0.62);
+      const maxPct = Math.max(50, ...stats.map(s => Math.ceil(s.pct / 10) * 10 + 10));
+
+      let svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+
+      [0, 25, 50, 75].forEach(tick => {
+        if (tick <= maxPct) {
+          const x = margin.left + (tick / maxPct) * innerW;
+          svg += `<line x1="${x}" y1="${margin.top}" x2="${x}" y2="${height - margin.bottom}" stroke="#DCE5E1" stroke-dasharray="3,3" />`;
+        }
+      });
+
+      stats.forEach((s, i) => {
+        const centerY = margin.top + i * rowH + rowH / 2;
+        const y = centerY - barH / 2;
+        const w = s.count > 0 ? Math.max(8, (s.pct / maxPct) * innerW) : 0;
+        const labelX = w > 72 ? margin.left + w - 6 : margin.left + w + 6;
+        const labelAnchor = w > 72 ? 'end' : 'start';
+
+        svg += `
+          <g class="dbh-bar-group cursor-pointer"
+             data-label="${s.label}"
+             data-sub="${s.sub}"
+             data-count="${s.count}"
+             data-pct="${s.pct.toFixed(1)}">
+            <text x="${margin.left - 8}" y="${centerY - 2}" text-anchor="end" font-size="10.5" font-weight="700" font-family="JetBrains Mono" fill="#073B3A">${s.label}</text>
+            <text x="${margin.left - 8}" y="${centerY + 9.5}" text-anchor="end" font-size="9" fill="#64748B">${s.sub}</text>
+            <rect x="${margin.left}" y="${y}" width="${innerW}" height="${barH}" rx="4" fill="#FFFFFF" stroke="#E2EAE6" />
+            ${w > 0 ? `<rect x="${margin.left}" y="${y}" width="${w}" height="${barH}" rx="4" fill="${s.color}" />` : ''}
+            <text x="${labelX}" y="${centerY + 3.5}" text-anchor="${labelAnchor}" font-size="10" font-weight="700" font-family="JetBrains Mono" fill="#073B3A">
+              ${s.pct.toFixed(1)}% <tspan font-weight="500" fill="#475569">(${s.count})</tspan>
+            </text>
+          </g>
+        `;
+      });
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+
+      container.querySelectorAll('.dbh-bar-group').forEach(el => {
+        el.addEventListener('mouseenter', evt => {
+          showTooltip(evt, `
+            <div class="font-bold text-emerald-300">DBH Cohort: ${el.dataset.label}</div>
+            <div class="text-slate-300 text-[11px] mb-1">${el.dataset.sub}</div>
+            <div>Share of Stand: <span class="font-mono font-bold text-white">${el.dataset.pct}%</span></div>
+            <div>Tree Count: <span class="font-mono text-slate-200">${el.dataset.count} trees</span></div>
+          `);
+        });
+        el.addEventListener('mousemove', moveTooltip);
+        el.addEventListener('mouseleave', hideTooltip);
+      });
+    }
+
+    // CHART 3: Tree Origin Status — Side-by-Side Dual Donuts
+    function renderOriginChart(data) {
+      const container = document.getElementById('chart-origin-container');
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(250, rect.width || 340);
+      const height = Math.max(175, rect.height || 205);
+
+      const allCategories = ['Endemic', 'Native', 'Exotic', 'NA'];
+      const activeCategories = allCategories.filter(cat =>
+        cat !== 'NA' || data.some(d => d.origin === 'NA')
+      );
+
+      const buildMetrics = (mode) => {
+        const items = activeCategories.map(cat => {
+          const subset = data.filter(d => d.origin === cat);
+          const value = mode === 'species'
+            ? new Set(subset.map(d => d.scientificName)).size
+            : subset.length;
+          return {
+            origin: cat,
+            value,
+            stems: subset.length,
+            species: new Set(subset.map(d => d.scientificName)).size,
+            color: ORIGIN_COLORS[cat] || '#64748B'
+          };
+        });
+        const total = items.reduce((s, b) => s + b.value, 0);
+        return { items, total };
+      };
+
+      const speciesData = buildMetrics('species');
+      const treeData = buildMetrics('stems');
+
+      const halfW = width / 2;
+      const legendRowH = activeCategories.length > 3 ? 21 : 24;
+      const legendBlockH = activeCategories.length * legendRowH;
+      const topHeaderH = 18;
+      const gapHeaderToDonut = 8;
+      const gapDonutToLegend = 12;
+      const availDonutH = Math.max(88, height - topHeaderH - gapHeaderToDonut - gapDonutToLegend - legendBlockH - 12);
+      const radius = Math.min(62, Math.min(halfW * 0.42, availDonutH * 0.48));
+      const innerRadius = radius * 0.56;
+
+      // Vertically center the entire column block (Title + Donut + Legend) inside the frame
+      const totalGroupH = topHeaderH + gapHeaderToDonut + (radius * 2) + gapDonutToLegend + legendBlockH;
+      const topOffset = Math.max(8, (height - totalGroupH) / 2);
+      const titleY = topOffset + 13;
+      const cy = topOffset + topHeaderH + gapHeaderToDonut + radius;
+
+      let svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+
+      const renderColumn = (colIdx, title, metricObj, unitLabel) => {
+        const cx = colIdx * halfW + halfW / 2;
+        const { items, total } = metricObj;
+
+        svg += `<text x="${cx}" y="${titleY}" text-anchor="middle" font-size="12" font-weight="800" fill="#073B3A">${title}</text>`;
+
+        if (total === 0) {
+          svg += `<circle cx="${cx}" cy="${cy}" r="${(radius + innerRadius) / 2}" fill="none" stroke="#DCE5E1" stroke-width="${radius - innerRadius}" />`;
+          svg += `<text x="${cx}" y="${cy + 6}" text-anchor="middle" font-size="18" font-weight="800" font-family="JetBrains Mono" fill="#94A3B8">0</text>`;
+        } else {
+          let startAngle = -Math.PI / 2;
+          items.forEach(item => {
+            if (item.value === 0) return;
+            const sliceAngle = (item.value / total) * Math.PI * 2;
+            const endAngle = startAngle + sliceAngle;
+            const pct = ((item.value / total) * 100).toFixed(1);
+
+            if (sliceAngle >= Math.PI * 1.999) {
+              svg += `
+                <circle class="origin-slice cursor-pointer"
+                  data-origin="${item.origin}"
+                  data-stems="${item.stems}"
+                  data-species="${item.species}"
+                  data-pct="100.0"
+                  cx="${cx}" cy="${cy}" r="${(radius + innerRadius) / 2}"
+                  fill="none" stroke="${item.color}" stroke-width="${radius - innerRadius}" />
+              `;
+            } else {
+              const x1 = cx + radius * Math.cos(startAngle);
+              const y1 = cy + radius * Math.sin(startAngle);
+              const x2 = cx + radius * Math.cos(endAngle);
+              const y2 = cy + radius * Math.sin(endAngle);
+
+              const x3 = cx + innerRadius * Math.cos(endAngle);
+              const y3 = cy + innerRadius * Math.sin(endAngle);
+              const x4 = cx + innerRadius * Math.cos(startAngle);
+              const y4 = cy + innerRadius * Math.sin(startAngle);
+
+              const largeArc = sliceAngle > Math.PI ? 1 : 0;
+              const pathData = [
+                `M ${x1} ${y1}`,
+                `A ${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2}`,
+                `L ${x3} ${y3}`,
+                `A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${x4} ${y4}`,
+                'Z'
+              ].join(' ');
+
+              svg += `
+                <path class="origin-slice cursor-pointer transition-opacity hover:opacity-85"
+                  data-origin="${item.origin}"
+                  data-stems="${item.stems}"
+                  data-species="${item.species}"
+                  data-pct="${pct}"
+                  d="${pathData}" fill="${item.color}" stroke="#F2F5F4" stroke-width="1.2" />
+              `;
+            }
+            startAngle = endAngle;
+          });
+
+          svg += `<text x="${cx}" y="${cy + 6}" text-anchor="middle" font-size="18" font-weight="800" font-family="JetBrains Mono" fill="#073B3A">${total}</text>`;
+          svg += `<text x="${cx}" y="${cy + 6}" text-anchor="middle" font-size="19" font-weight="800" font-family="JetBrains Mono" fill="#073B3A">${total}</text>`;
+        }
+
+        const startY = cy + radius + gapDonutToLegend;
+        const legendBlockW = Math.min(halfW - 16, 118);
+        const leftX = cx - legendBlockW / 2;
+
+        items.forEach((item, idx) => {
+          const ly = startY + idx * legendRowH;
+          const pct = total > 0 ? ((item.value / total) * 100).toFixed(1) : '0.0';
+          svg += `
+            <g class="origin-slice cursor-pointer"
+               data-origin="${item.origin}"
+               data-stems="${item.stems}"
+               data-species="${item.species}"
+               data-pct="${pct}">
+              <rect x="${leftX}" y="${ly}" width="8" height="8" rx="2" fill="${item.color}" />
+              <text x="${leftX + 12}" y="${ly + 7.5}" font-size="10" font-weight="700" fill="#073B3A">${item.origin}</text>
+              <text x="${leftX + 12}" y="${ly + 16.5}" font-size="8.8" font-family="JetBrains Mono" fill="#64748B">
+                ${pct}% (${item.value} ${unitLabel})
+              </text>
+            </g>
+          `;
+        });
+      };
+
+      renderColumn(0, 'Species Count', speciesData, 'spp');
+      renderColumn(1, 'Tree Count', treeData, 'trees');
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+
+      container.querySelectorAll('.origin-slice').forEach(el => {
+        el.addEventListener('mouseenter', evt => {
+          showTooltip(evt, `
+            <div class="font-bold text-emerald-300">${el.dataset.origin} Flora</div>
+            <div>Proportion: <span class="font-mono font-bold text-white">${el.dataset.pct}%</span></div>
+            <div>Tree Count: <span class="font-mono text-slate-200">${el.dataset.stems} trees</span></div>
+            <div>Unique Species: <span class="font-mono text-slate-200">${el.dataset.species} spp.</span></div>
+            <div class="text-[10px] text-slate-400 mt-1">Click to filter by ${el.dataset.origin}</div>
+          `);
+        });
+        el.addEventListener('mousemove', moveTooltip);
+        el.addEventListener('mouseleave', hideTooltip);
+        el.addEventListener('click', () => {
+          filterOrigin.value = filterOrigin.value === el.dataset.origin ? 'ALL' : el.dataset.origin;
+          updateDashboard();
+        });
+      });
+    }
+
+    // CHART 4: Top 8 Species by Importance Value Index
+    function renderIviChart(eco) {
+      const container = document.getElementById('chart-ivi-container');
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(280, rect.width || 460);
+      const height = Math.max(175, rect.height || 205);
+
+      const topSpecies = eco.speciesList.slice(0, 8);
+      if (topSpecies.length === 0) {
+        container.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400">No species data in current filter</div>`;
+        return;
+      }
+
+      const margin = { top: 8, right: 44, bottom: 18, left: 118 };
+      const innerW = width - margin.left - margin.right;
+      const innerH = height - margin.top - margin.bottom;
+      const rowH = innerH / topSpecies.length;
+      const barH = Math.min(16, rowH * 0.68);
+      const maxIvi = Math.max(40, Math.ceil(topSpecies[0].ivi / 10) * 10 + 5);
+
+      let svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+
+      const step = maxIvi > 120 ? 50 : 8;
+      for (let tick = 0; tick <= maxIvi; tick += step) {
+        const x = margin.left + (tick / maxIvi) * innerW;
+        svg += `<line x1="${x}" y1="${margin.top}" x2="${x}" y2="${height - margin.bottom}" stroke="#DCE5E1" stroke-dasharray="2,2" />`;
+        svg += `<text x="${x}" y="${height - 5}" text-anchor="middle" font-size="8.5" font-family="JetBrains Mono" fill="#94A3B8">${tick}</text>`;
+      }
+
+      topSpecies.forEach((sp, i) => {
+        const centerY = margin.top + i * rowH + rowH / 2;
+        const y = centerY - barH / 2;
+
+        const wRDe = (sp.rDe / maxIvi) * innerW;
+        const wRF = (sp.rF / maxIvi) * innerW;
+        const wRDo = (sp.rDo / maxIvi) * innerW;
+        const totalW = wRDe + wRF + wRDo;
+
+        const parts = sp.scientificName.split(' ');
+        const shortSci = parts.length > 1 ? `${parts[0][0]}. ${parts.slice(1).join(' ')}` : sp.scientificName;
+
+        svg += `
+          <g class="ivi-bar-group cursor-pointer"
+             data-sci="${sp.scientificName}"
+             data-common="${sp.commonName}"
+             data-origin="${sp.origin}"
+             data-rde="${sp.rDe.toFixed(1)}"
+             data-rf="${sp.rF.toFixed(1)}"
+             data-rdo="${sp.rDo.toFixed(1)}"
+             data-ivi="${sp.ivi.toFixed(1)}"
+             data-stems="${sp.stems}"
+             data-ba="${sp.basalArea.toFixed(3)}">
+            <text x="${margin.left - 6}" y="${centerY + 3}" text-anchor="end" font-size="10" font-style="italic" font-weight="600" fill="#073B3A">${shortSci}</text>
+            <rect x="${margin.left}" y="${y}" width="${innerW}" height="${barH}" rx="3" fill="#FFFFFF" stroke="#E2EAE6" />
+            <rect x="${margin.left}" y="${y}" width="${Math.max(1, wRDe)}" height="${barH}" fill="#0B5D3B" />
+            <rect x="${margin.left + wRDe}" y="${y}" width="${Math.max(1, wRF)}" height="${barH}" fill="#2C7BB6" />
+            <rect x="${margin.left + wRDe + wRF}" y="${y}" width="${Math.max(1, wRDo)}" height="${barH}" fill="#D95F02" />
+            <text x="${margin.left + totalW + 5}" y="${centerY + 3.5}" text-anchor="start" font-size="10" font-weight="700" font-family="JetBrains Mono" fill="#073B3A">
+              ${sp.ivi.toFixed(1)}
+            </text>
+          </g>
+        `;
+      });
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+
+      container.querySelectorAll('.ivi-bar-group').forEach(el => {
+        el.addEventListener('mouseenter', evt => {
+          showTooltip(evt, `
+            <div class="font-bold italic text-emerald-300">${el.dataset.sci}</div>
+            <div class="text-[11px] text-slate-300 mb-1">${el.dataset.common} (${el.dataset.origin})</div>
+            <div class="grid grid-cols-2 gap-x-3 text-[11px] font-mono">
+              <span class="text-emerald-400">RDe: ${el.dataset.rde}%</span>
+              <span class="text-sky-400">RF: ${el.dataset.rf}%</span>
+              <span class="text-amber-400">RDo: ${el.dataset.rdo}%</span>
+              <span class="font-bold text-white">IVI: ${el.dataset.ivi}%</span>
+            </div>
+            <div class="text-[10px] text-slate-400 mt-1 border-t border-slate-700 pt-1">
+              Tree Count: ${el.dataset.stems} | Basal Area: ${el.dataset.ba} m²
+            </div>
+          `);
+        });
+        el.addEventListener('mousemove', moveTooltip);
+        el.addEventListener('mouseleave', hideTooltip);
+      });
+    }
+
+    // CHART 5A: Spatial GPS Coordinate Map
+    function renderSpatialMap(data, targetContainerId = 'chart-map-container', isFullView = false) {
+      const container = document.getElementById(targetContainerId);
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(isFullView ? 760 : 260, rect.width || (isFullView ? 920 : 440));
+      const height = Math.max(isFullView ? 440 : 190, rect.height || (isFullView ? 520 : 210));
+
+      const margin = isFullView
+        ? { top: 28, right: 32, bottom: 38, left: 68 }
+        : { top: 18, right: 18, bottom: 24, left: 48 };
+      const innerW = width - margin.left - margin.right;
+      const innerH = height - margin.top - margin.bottom;
+
+      const allLats = data.length > 0 ? data.map(d => d.lat) : [10.4108, 10.4170];
+      const allLngs = data.length > 0 ? data.map(d => d.lng) : [125.0015, 125.0101];
+      const minLat = Math.min(...allLats) - 0.0008;
+      const maxLat = Math.max(...allLats) + 0.0008;
+      const minLng = Math.min(...allLngs) - 0.0008;
+      const maxLng = Math.max(...allLngs) + 0.0008;
+
+      const scaleX = lng => margin.left + ((lng - minLng) / Math.max(0.0001, maxLng - minLng)) * innerW;
+      const scaleY = lat => margin.top + innerH - ((lat - minLat) / Math.max(0.0001, maxLat - minLat)) * innerH;
+
+      const gridSteps = isFullView ? 6 : 4;
+      const fontSize = isFullView ? 11 : 9;
+
+      let svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+
+      for (let i = 0; i <= gridSteps; i++) {
+        const gx = margin.left + (innerW / gridSteps) * i;
+        const gy = margin.top + (innerH / gridSteps) * i;
+        const lngVal = (minLng + ((maxLng - minLng) / gridSteps) * i).toFixed(4);
+        const latVal = (maxLat - ((maxLat - minLat) / gridSteps) * i).toFixed(4);
+
+        svg += `<line x1="${gx}" y1="${margin.top}" x2="${gx}" y2="${height - margin.bottom}" stroke="#DCE5E1" stroke-width="1" />`;
+        svg += `<line x1="${margin.left}" y1="${gy}" x2="${width - margin.right}" y2="${gy}" stroke="#DCE5E1" stroke-width="1" />`;
+
+        if (isFullView || i % 2 === 0) {
+          svg += `<text x="${gx}" y="${height - (isFullView ? 12 : 7)}" text-anchor="middle" font-size="${fontSize}" font-family="JetBrains Mono" fill="#64748B">${isFullView ? lngVal : Number(lngVal).toFixed(3)}°E</text>`;
+          svg += `<text x="${margin.left - 7}" y="${gy + 3.5}" text-anchor="end" font-size="${fontSize}" font-family="JetBrains Mono" fill="#64748B">${isFullView ? latVal : Number(latVal).toFixed(3)}°N</text>`;
+        }
+      }
+
+      data.forEach(tree => {
+        const cx = scaleX(tree.lng);
+        const cy = scaleY(tree.lat);
+        const baseR = Math.max(2.6, Math.min(7.5, tree.dbh / 11));
+        const r = isFullView ? baseR * 1.45 : baseR;
+        const fill = SCATTER_ORIGIN_COLORS[tree.origin] || '#0B5D3B';
+
+        svg += `
+          <circle class="map-tree-dot cursor-pointer transition-transform"
+            data-dataset="${tree.dataset}"
+            data-common="${tree.commonName}"
+            data-sci="${tree.scientificName}"
+            data-plot="${tree.plot}"
+            data-site="${tree.site}"
+            data-origin="${tree.origin}"
+            data-dbh="${tree.dbh}"
+            data-ht="${tree.height}"
+            data-coords="${tree.lat}°N, ${tree.lng}°E"
+            cx="${cx}" cy="${cy}" r="${r}"
+            fill="${fill}" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="${isFullView ? 1.2 : 0.8}" />
+        `;
+      });
+
+      svg += `
+        <g transform="translate(${width - (isFullView ? 38 : 26)}, ${isFullView ? 32 : 22})">
+          <circle cx="0" cy="0" r="${isFullView ? 14 : 10}" fill="#FFFFFF" stroke="#CBD5E1" />
+          <polygon points="0,-8 4,4 0,1.5 -4,4" fill="#0B5D3B" />
+          <text x="0" y="${isFullView ? 12 : 9}" text-anchor="middle" font-size="${isFullView ? 8 : 6.5}" font-weight="700" fill="#334155">N</text>
+        </g>
+      `;
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+
+      container.querySelectorAll('.map-tree-dot').forEach(el => {
+        el.addEventListener('mouseenter', evt => {
+          showTooltip(evt, `
+            <div class="font-bold text-emerald-300">${el.dataset.common} <span class="italic font-normal text-slate-300">(${el.dataset.sci})</span></div>
+            <div>Dataset: <span class="font-semibold text-white">${el.dataset.dataset}</span></div>
+            <div>Location: <span class="font-semibold text-white">${el.dataset.plot} • ${el.dataset.site}</span></div>
+            <div>Origin: <span class="font-semibold text-amber-300">${el.dataset.origin}</span></div>
+            <div>DBH: <span class="font-mono">${el.dataset.dbh} cm</span> | Height: <span class="font-mono">${el.dataset.ht} m</span></div>
+            <div class="font-mono text-[10px] text-slate-400 mt-0.5">GPS: ${el.dataset.coords}</div>
+          `);
+        });
+        el.addEventListener('mousemove', moveTooltip);
+        el.addEventListener('mouseleave', hideTooltip);
+      });
+    }
+
+    // CHART 5B: Height vs DBH Allometric Scatter Plot
+    function renderAllometryChart(data, targetContainerId = 'chart-allometry-container', isFullView = false) {
+      const container = document.getElementById(targetContainerId);
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(isFullView ? 760 : 220, rect.width || (isFullView ? 920 : 320));
+      const height = Math.max(isFullView ? 440 : 190, rect.height || (isFullView ? 520 : 210));
+
+      const margin = isFullView
+        ? { top: 24, right: 28, bottom: 44, left: 56 }
+        : { top: 14, right: 14, bottom: 26, left: 34 };
+      const innerW = width - margin.left - margin.right;
+      const innerH = height - margin.top - margin.bottom;
+
+      const maxDbh = 90;
+      const maxHt = 36;
+
+      const scaleX = d => margin.left + (Math.min(maxDbh, d) / maxDbh) * innerW;
+      const scaleY = h => margin.top + innerH - (Math.min(maxHt, h) / maxHt) * innerH;
+
+      let r2Text = 'N/A';
+      if (data.length > 2) {
+        const xs = data.map(d => Math.log(d.dbh));
+        const ys = data.map(d => d.height);
+        const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
+        const meanY = ys.reduce((a, b) => a + b, 0) / ys.length;
+        let num = 0, denX = 0, denY = 0;
+        for (let i = 0; i < xs.length; i++) {
+          num += (xs[i] - meanX) * (ys[i] - meanY);
+          denX += Math.pow(xs[i] - meanX, 2);
+          denY += Math.pow(ys[i] - meanY, 2);
+        }
+        const r = denX && denY ? num / Math.sqrt(denX * denY) : 0;
+        r2Text = `R² = ${(r * r).toFixed(2)}`;
+      }
+      const r2El = document.getElementById('allometry-r2');
+      if (r2El) r2El.textContent = r2Text;
+      if (isFullView) {
+        const fullSub = document.getElementById('full-view-subtitle');
+        if (fullSub) {
+          fullSub.innerHTML = `Logarithmic allometric growth curve (<span class="font-mono font-semibold text-slate-700">${r2Text}</span>) • Hover points for tree measurements`;
+        }
+      }
+
+      const fontSize = isFullView ? 11 : 9;
+      let svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+
+      const hTicks = isFullView ? [0, 6, 12, 18, 24, 30, 36] : [0, 12, 24, 36];
+      hTicks.forEach(hTick => {
+        const y = scaleY(hTick);
+        svg += `<line x1="${margin.left}" y1="${y}" x2="${width - margin.right}" y2="${y}" stroke="#DCE5E1" stroke-dasharray="3,3" />`;
+        svg += `<text x="${margin.left - 7}" y="${y + 3.5}" text-anchor="end" font-size="${fontSize}" font-family="JetBrains Mono" fill="#64748B">${hTick}m</text>`;
+      });
+
+      const dTicks = isFullView ? [0, 15, 30, 45, 60, 75, 90] : [0, 30, 60, 90];
+      dTicks.forEach(dTick => {
+        const x = scaleX(dTick);
+        if (isFullView) {
+          svg += `<line x1="${x}" y1="${margin.top}" x2="${x}" y2="${height - margin.bottom}" stroke="#E2EAE6" />`;
+        }
+        svg += `<text x="${x}" y="${height - (isFullView ? 16 : 8)}" text-anchor="middle" font-size="${fontSize}" font-family="JetBrains Mono" fill="#64748B">${dTick}cm</text>`;
+      });
+
+      if (isFullView) {
+        svg += `<text x="${margin.left + innerW / 2}" y="${height - 3}" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">Diameter at Breast Height — DBH (cm)</text>`;
+        svg += `<text x="16" y="${margin.top + innerH / 2}" text-anchor="middle" font-size="11" font-weight="600" fill="#475569" transform="rotate(-90, 16, ${margin.top + innerH / 2})">Total Tree Height (m)</text>`;
+      }
+
+      let curvePath = '';
+      for (let d = 5; d <= 86; d += 3) {
+        const estH = 2.2 + 5.1 * Math.log(d);
+        const px = scaleX(d);
+        const py = scaleY(estH);
+        curvePath += (d === 5 ? `M ${px} ${py}` : ` L ${px} ${py}`);
+      }
+      svg += `<path d="${curvePath}" fill="none" stroke="#073B3A" stroke-width="${isFullView ? 2 : 1.5}" stroke-dasharray="5,3" opacity="0.72" />`;
+
+      data.forEach(tree => {
+        const cx = scaleX(tree.dbh);
+        const cy = scaleY(tree.height);
+        const fill = SCATTER_ORIGIN_COLORS[tree.origin] || '#2C7BB6';
+
+        svg += `
+          <circle class="allo-dot cursor-pointer"
+            data-dataset="${tree.dataset}"
+            data-common="${tree.commonName}"
+            data-sci="${tree.scientificName}"
+            data-dbh="${tree.dbh}"
+            data-ht="${tree.height}"
+            data-plot="${tree.plot}"
+            cx="${cx}" cy="${cy}" r="${isFullView ? 5 : 3.1}"
+            fill="${fill}" fill-opacity="0.78" stroke="#FFFFFF" stroke-width="${isFullView ? 1 : 0.6}" />
+        `;
+      });
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+
+      container.querySelectorAll('.allo-dot').forEach(el => {
+        el.addEventListener('mouseenter', evt => {
+          showTooltip(evt, `
+            <div class="font-bold text-sky-300">${el.dataset.common}</div>
+            <div class="italic text-[11px] text-slate-300">${el.dataset.sci} (${el.dataset.dataset} • ${el.dataset.plot})</div>
+            <div class="mt-1">DBH: <span class="font-mono font-bold text-white">${el.dataset.dbh} cm</span></div>
+            <div>Total Height: <span class="font-mono font-bold text-white">${el.dataset.ht} m</span></div>
+          `);
+        });
+        el.addEventListener('mousemove', moveTooltip);
+        el.addEventListener('mouseleave', hideTooltip);
+      });
+    }
+
+    // TAB 1 TABLE: Species IVI & Diversity Summary Table
+    function renderIviTable(eco) {
+      const tbody = document.getElementById('ivi-table-body');
+      const query = tableSearch.value.trim().toLowerCase();
+
+      const matchingSpecies = query
+        ? eco.speciesList.filter(sp =>
+            sp.commonName.toLowerCase().includes(query) ||
+            sp.scientificName.toLowerCase().includes(query) ||
+            sp.origin.toLowerCase().includes(query)
+          )
+        : eco.speciesList;
+
+      document.getElementById('ivi-scroll-count').textContent =
+        `All ${matchingSpecies.length} species scrollable`;
+      document.getElementById('footer-shannon').textContent = eco.shannonH.toFixed(3);
+      document.getElementById('footer-pielou').textContent = eco.pielouJ.toFixed(3);
+      const totalIviSum = eco.speciesList.reduce((s, sp) => s + sp.ivi, 0);
+      document.getElementById('footer-ivi-sum').textContent = `${totalIviSum.toFixed(1)}%`;
+
+      if (matchingSpecies.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="10" class="py-8 text-center text-slate-400">
+              No species match the active filter or search query.
+            </td>
+          </tr>
+        `;
+        syncTableScrollButton('ivi-table-scroll', 'btn-scroll-ivi');
+        return;
+      }
+
+      const badgeStyle = origin => {
+        if (origin === 'Endemic') return 'bg-[#D9F5E8] text-[#0B5D3B] border-[#9CE0C2]';
+        if (origin === 'Native') return 'bg-[#073B3A] text-white border-[#073B3A]';
+        if (origin === 'Exotic') return 'bg-[#009E49] text-white border-[#009E49]';
+        return 'bg-slate-100 text-slate-600 border-slate-200';
+      };
+
+      tbody.innerHTML = matchingSpecies.map((sp, idx) => `
+        <tr class="hover:bg-slate-50/90 transition-colors">
+          <td class="py-1.5 px-2 font-mono text-slate-400">${idx + 1}</td>
+          <td class="py-1.5 px-2">
+            <span class="font-bold text-[#073B3A]">${sp.commonName}</span>
+            <span class="italic text-[9.5px] text-slate-500 ml-1">(${sp.scientificName})</span>
+          </td>
+          <td class="py-1.5 px-1.5 whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded-full text-[9px] font-bold border ${badgeStyle(sp.origin)}">
+              ${sp.origin}
+            </span>
+          </td>
+          <td class="py-1.5 px-1.5 text-right font-mono text-slate-700">${sp.stems}</td>
+          <td class="py-1.5 px-1.5 text-right font-mono text-slate-600">${sp.frequency}</td>
+          <td class="py-1.5 px-1.5 text-right font-mono text-slate-600">${sp.basalArea.toFixed(2)}</td>
+          <td class="py-1.5 px-1.5 text-right font-mono text-[#0B5D3B]">${sp.rDe.toFixed(1)}</td>
+          <td class="py-1.5 px-1.5 text-right font-mono text-[#2C7BB6]">${sp.rF.toFixed(1)}</td>
+          <td class="py-1.5 px-1.5 text-right font-mono text-[#D95F02]">${sp.rDo.toFixed(1)}</td>
+          <td class="py-1.5 px-2 text-right font-mono font-bold text-[#073B3A] bg-slate-50/70">${sp.ivi.toFixed(1)}</td>
+        </tr>
+      `).join('');
+
+      syncTableScrollButton('ivi-table-scroll', 'btn-scroll-ivi');
+    }
+
+    // TAB 2 TABLE: Searchable Field Inventory & Recorder Table
+    function renderInventoryTable(data) {
+      const tbody = document.getElementById('inventory-table-body');
+      const query = tableSearch.value.trim().toLowerCase();
+
+      const matchingRows = query
+        ? data.filter(d =>
+            d.dataset.toLowerCase().includes(query) ||
+            d.commonName.toLowerCase().includes(query) ||
+            d.scientificName.toLowerCase().includes(query) ||
+            d.plot.toLowerCase().includes(query) ||
+            d.site.toLowerCase().includes(query) ||
+            d.recorder.toLowerCase().includes(query) ||
+            d.origin.toLowerCase().includes(query)
+          )
+        : data;
+
+      document.getElementById('log-scroll-count').textContent =
+        `All ${matchingRows.length} ${matchingRows.length === 1 ? 'entry' : 'entries'} scrollable`;
+
+      if (matchingRows.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-8 text-center text-slate-400">
+              No tree inventory records match the active filter or search criteria.
+            </td>
+          </tr>
+        `;
+        syncTableScrollButton('log-table-scroll', 'btn-scroll-log');
+        return;
+      }
+
+      const badgeStyle = origin => {
+        if (origin === 'Endemic') return 'bg-[#D9F5E8] text-[#0B5D3B] border-[#9CE0C2]';
+        if (origin === 'Native') return 'bg-[#073B3A] text-white border-[#073B3A]';
+        if (origin === 'Exotic') return 'bg-[#009E49] text-white border-[#009E49]';
+        return 'bg-slate-100 text-slate-600 border-slate-200';
+      };
+
+      tbody.innerHTML = matchingRows.map(row => `
+        <tr class="hover:bg-slate-50/90 transition-colors">
+          <td class="py-1.5 px-1.5 whitespace-nowrap">
+            <div class="font-bold text-[#073B3A] leading-tight">${row.dataset}</div>
+            <div class="text-[9px] text-slate-500 leading-tight">${row.plot} • ${row.site.split(' (')[0]}</div>
+          </td>
+          <td class="py-1.5 px-1.5">
+            <div class="font-bold text-[#073B3A] leading-tight">${row.commonName}</div>
+            <div class="italic text-[9px] text-slate-500 leading-tight">${row.scientificName}</div>
+          </td>
+          <td class="py-1.5 px-1.5 whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded-full text-[9px] font-bold border ${badgeStyle(row.origin)}">
+              ${row.origin}
+            </span>
+          </td>
+          <td class="py-1.5 px-1.5 text-right font-mono whitespace-nowrap">
+            <div class="font-bold text-slate-700 leading-tight">${row.dbh.toFixed(1)} cm</div>
+            <div class="text-[9px] text-slate-500 leading-tight">${row.height.toFixed(1)} m</div>
+          </td>
+          <td class="py-1.5 px-1.5 font-mono text-[9px] text-slate-500 whitespace-nowrap leading-tight">
+            <div>${row.lat.toFixed(4)}°N</div>
+            <div>${row.lng.toFixed(4)}°E</div>
+          </td>
+          <td class="py-1.5 px-1.5 text-slate-600 whitespace-nowrap">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="truncate max-w-[78px]" title="${row.recorder}">${row.recorder}</span>
+              <button type="button" class="btn-edit-record p-1 rounded border border-slate-200 bg-slate-50 hover:bg-[#E5F6EE] hover:border-[#0B5D3B] text-slate-500 hover:text-[#0B5D3B] transition cursor-pointer shrink-0" data-id="${row.id}" title="Edit entry">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 3.487a2.1 2.1 0 1 1 2.97 2.97L7.5 18.79l-4 1 1-4L16.862 3.487z" />
+                </svg>
+              </button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('.btn-edit-record').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const targetId = Number(btn.dataset.id);
+          const record = treeDataset.find(item => item.id === targetId);
+          if (record) openEditRecordModal(record);
+        });
+      });
+
+      syncTableScrollButton('log-table-scroll', 'btn-scroll-log');
+    }
+
+    function syncTableScrollButton(scrollContainerId, buttonId) {
+      const box = document.getElementById(scrollContainerId);
+      const btn = document.getElementById(buttonId);
+      if (!box || !btn) return;
+
+      const hasOverflow = box.scrollHeight > box.clientHeight + 4;
+      const nearBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 12;
+
+      if (!hasOverflow) {
+        btn.textContent = 'Top of List';
+        btn.disabled = true;
+        btn.classList.add('opacity-50', 'cursor-default');
+        btn.classList.remove('cursor-pointer', 'hover:bg-[#D2EFE1]');
+        return;
+      }
+
+      btn.disabled = false;
+      btn.classList.remove('opacity-50', 'cursor-default');
+      btn.classList.add('cursor-pointer', 'hover:bg-[#D2EFE1]');
+
+      btn.textContent = nearBottom ? 'Scroll Top ↑' : 'Scroll Down ↓';
+    }
+
+    function setupTableScrollControls(scrollContainerId, buttonId) {
+      const box = document.getElementById(scrollContainerId);
+      const btn = document.getElementById(buttonId);
+      if (!box || !btn) return;
+
+      btn.addEventListener('click', () => {
+        const nearBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 12;
+        if (nearBottom) {
+          box.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          const step = Math.max(120, box.clientHeight * 0.85);
+          const nextTop = Math.min(box.scrollHeight - box.clientHeight, box.scrollTop + step);
+          box.scrollTo({ top: nextTop, behavior: 'smooth' });
+        }
+      });
+
+      box.addEventListener('scroll', () => {
+        syncTableScrollButton(scrollContainerId, buttonId);
+      });
+    }
+
+    // Master Update Orchestrator
+    function updateDashboard() {
+      syncRestoreButton();
+      syncDeleteDatasetButton();
+      const filtered = getFilteredData();
+      const eco = computeEcologicalMetrics(filtered);
+      updateKPIs(filtered, eco);
+      renderPlotsChart(filtered);
+      renderDbhChart(filtered);
+      renderOriginChart(filtered);
+      renderIviChart(eco);
+      if (envChartMode === 'map') {
+        renderSpatialMap(filtered);
+      } else {
+        renderAllometryChart(filtered);
+      }
+      renderIviTable(eco);
+      renderInventoryTable(filtered);
+    }
+
+    // Event Listeners for Filters
+    filterDataset.addEventListener('change', () => {
+      deleteDatasetPopover.classList.add('hidden');
+      filterSite.value = 'ALL';
+      filterPlot.value = 'ALL';
+      filterOrigin.value = 'ALL';
+      filterRecorder.value = 'ALL';
+      populateFilterOptions();
+      updateDashboard();
+    });
+
+    btnDeleteDataset.addEventListener('click', e => {
+      e.stopPropagation();
+      const targetDs = filterDataset.value;
+      if (!targetDs || targetDs === 'ALL') return;
+      const count = treeDataset.filter(d => d.dataset === targetDs).length;
+      deleteDatasetMsg.innerHTML = `Delete <strong class="text-slate-900">${targetDs}</strong> (${count} ${count === 1 ? 'record' : 'records'})?`;
+      deleteDatasetPopover.classList.toggle('hidden');
+    });
+
+    document.getElementById('btn-cancel-delete-dataset').addEventListener('click', () => {
+      deleteDatasetPopover.classList.add('hidden');
+    });
+
+    document.getElementById('btn-confirm-delete-dataset').addEventListener('click', () => {
+      const targetDs = filterDataset.value;
+      deleteDatasetPopover.classList.add('hidden');
+      if (!targetDs || targetDs === 'ALL') return;
+
+      customEntries = customEntries.filter(d => d.dataset !== targetDs);
+      saveCustomEntries(customEntries);
+
+      customDatasets = customDatasets.filter(ds => ds !== targetDs);
+      saveCustomDatasets(customDatasets);
+
+      treeDataset = treeDataset.filter(d => d.dataset !== targetDs);
+
+      filterDataset.value = '';
+      populateFilterOptions();
+      filterSite.value = 'ALL';
+      filterPlot.value = 'ALL';
+      filterOrigin.value = 'ALL';
+      filterRecorder.value = 'ALL';
+      updateDashboard();
+      showToast(`Deleted "${targetDs}" dataset`);
+    });
+
+    document.addEventListener('click', e => {
+      if (!deleteDatasetPopover.contains(e.target) && !btnDeleteDataset.contains(e.target)) {
+        deleteDatasetPopover.classList.add('hidden');
+      }
+    });
+
+    filterSite.addEventListener('change', () => {
+      updateDashboard();
+    });
+    filterPlot.addEventListener('change', updateDashboard);
+    filterOrigin.addEventListener('change', updateDashboard);
+    filterRecorder.addEventListener('change', updateDashboard);
+    tableSearch.addEventListener('input', () => {
+      const filtered = getFilteredData();
+      const eco = computeEcologicalMetrics(filtered);
+      renderIviTable(eco);
+      renderInventoryTable(filtered);
+    });
+
+    // Reset Filters
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      const datasets = getAvailableDatasetsList();
+      filterDataset.value = datasets.length > 1 ? 'ALL' : (datasets[0] || 'ALL');
+      populateFilterOptions();
+      filterSite.value = 'ALL';
+      filterPlot.value = 'ALL';
+      filterOrigin.value = 'ALL';
+      filterRecorder.value = 'ALL';
+      tableSearch.value = '';
+      updateDashboard();
+      showToast('Filters reset');
+    });
+
+    // Clear All (Remove custom localStorage entries & return to clean blank state)
+    btnRestoreDefault.addEventListener('click', () => {
+      customEntries = [];
+      customDatasets = [];
+      saveCustomEntries(customEntries);
+      saveCustomDatasets(customDatasets);
+      treeDataset = [];
+      filterDataset.value = 'ALL';
+      populateFilterOptions();
+      updateDashboard();
+      showToast('Cleared all datasets and entries');
+    });
+
+    // Environmental Panel Toggle
+    const btnViewMap = document.getElementById('view-mode-map');
+    const btnViewAllo = document.getElementById('view-mode-allometry');
+    const mapContainer = document.getElementById('chart-map-container');
+    const alloContainer = document.getElementById('chart-allometry-container');
+
+    btnViewMap.addEventListener('click', () => {
+      envChartMode = 'map';
+      btnViewMap.className = 'px-1.5 py-0.5 rounded-md font-bold bg-white text-[#073B3A] shadow-xs cursor-pointer';
+      btnViewAllo.className = 'px-1.5 py-0.5 rounded-md font-medium text-slate-500 hover:text-slate-800 cursor-pointer';
+      mapContainer.classList.remove('hidden');
+      alloContainer.classList.add('hidden');
+      document.getElementById('env-title').textContent = 'Spatial GPS Coordinates';
+      document.getElementById('env-subtitle').textContent = 'Plot clusters (~10.41°N, 125.00°E)';
+      renderSpatialMap(getFilteredData());
+    });
+
+    btnViewAllo.addEventListener('click', () => {
+      envChartMode = 'allometry';
+      btnViewAllo.className = 'px-1.5 py-0.5 rounded-md font-bold bg-white text-[#073B3A] shadow-xs cursor-pointer';
+      btnViewMap.className = 'px-1.5 py-0.5 rounded-md font-medium text-slate-500 hover:text-slate-800 cursor-pointer';
+      alloContainer.classList.remove('hidden');
+      mapContainer.classList.add('hidden');
+      document.getElementById('env-title').textContent = 'Height vs. DBH Allometry';
+      document.getElementById('env-subtitle').innerHTML = 'Logarithmic growth curve (<span id="allometry-r2" class="font-mono font-semibold text-slate-700">N/A</span>)';
+      renderAllometryChart(getFilteredData());
+    });
+
+    // Full View Lightbox Modal Controller
+    const fullViewModal = document.getElementById('full-view-modal');
+    const fullModeMapBtn = document.getElementById('full-mode-map');
+    const fullModeAlloBtn = document.getElementById('full-mode-allometry');
+    let fullViewMode = 'map';
+
+    function renderFullViewContent() {
+      const filtered = getFilteredData();
+      const badge = document.getElementById('full-view-badge');
+      const title = document.getElementById('full-view-title');
+      const subtitle = document.getElementById('full-view-subtitle');
+
+      if (fullViewMode === 'map') {
+        fullModeMapBtn.className = 'px-3 py-1 rounded-md font-semibold bg-white text-[#0B5D3B] shadow-xs cursor-pointer';
+        fullModeAlloBtn.className = 'px-3 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 cursor-pointer';
+        badge.textContent = 'GIS Map';
+        badge.className = 'px-2 py-0.5 text-[10px] font-bold uppercase bg-[#E5F6EE] text-[#0B5D3B] rounded';
+        title.textContent = 'Spatial GPS Coordinates — Full View';
+        subtitle.textContent = 'Interactive coordinate scatter • Sized by DBH • Hover points for species, height & GPS details';
+        renderSpatialMap(filtered, 'full-view-canvas', true);
+      } else {
+        fullModeAlloBtn.className = 'px-3 py-1 rounded-md font-semibold bg-white text-[#2C7BB6] shadow-xs cursor-pointer';
+        fullModeMapBtn.className = 'px-3 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 cursor-pointer';
+        badge.textContent = 'QA/QC Fit';
+        badge.className = 'px-2 py-0.5 text-[10px] font-bold uppercase bg-sky-100 text-[#2C7BB6] rounded';
+        title.textContent = 'Height vs. DBH Allometry — Full View';
+        renderAllometryChart(filtered, 'full-view-canvas', true);
+      }
+    }
+
+    function openFullViewModal(initialMode) {
+      fullViewMode = initialMode || envChartMode;
+      fullViewModal.classList.remove('hidden');
+      fullViewModal.classList.add('flex');
+      requestAnimationFrame(() => renderFullViewContent());
+    }
+
+    function closeFullViewModal() {
+      fullViewModal.classList.add('hidden');
+      fullViewModal.classList.remove('flex');
+      hideTooltip();
+    }
+
+    document.getElementById('btn-full-view-env').addEventListener('click', () => openFullViewModal(envChartMode));
+    document.getElementById('btn-close-full-view').addEventListener('click', closeFullViewModal);
+    fullModeMapBtn.addEventListener('click', () => {
+      fullViewMode = 'map';
+      renderFullViewContent();
+    });
+    fullModeAlloBtn.addEventListener('click', () => {
+      fullViewMode = 'allometry';
+      renderFullViewContent();
+    });
+    fullViewModal.addEventListener('click', e => {
+      if (e.target === fullViewModal) closeFullViewModal();
+    });
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !fullViewModal.classList.contains('hidden')) {
+        closeFullViewModal();
+      }
+    });
+
+    // Bottom Table Tab Switcher
+    const tabBtnIvi = document.getElementById('tab-btn-ivi');
+    const tabBtnLog = document.getElementById('tab-btn-log');
+    const panelIvi = document.getElementById('panel-ivi-table');
+    const panelLog = document.getElementById('panel-log-table');
+
+    tabBtnIvi.addEventListener('click', () => {
+      tabBtnIvi.className = 'px-2.5 py-1 rounded-md font-bold bg-white text-[#2C7BB6] shadow-xs cursor-pointer transition';
+      tabBtnLog.className = 'px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 cursor-pointer transition';
+      panelIvi.classList.remove('hidden');
+      panelIvi.classList.add('flex');
+      panelLog.classList.add('hidden');
+      panelLog.classList.remove('flex');
+      syncTableScrollButton('ivi-table-scroll', 'btn-scroll-ivi');
+    });
+
+    tabBtnLog.addEventListener('click', () => {
+      tabBtnLog.className = 'px-2.5 py-1 rounded-md font-bold bg-white text-[#2C7BB6] shadow-xs cursor-pointer transition';
+      tabBtnIvi.className = 'px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 cursor-pointer transition';
+      panelLog.classList.remove('hidden');
+      panelLog.classList.add('flex');
+      panelIvi.classList.add('hidden');
+      panelIvi.classList.remove('flex');
+      syncTableScrollButton('log-table-scroll', 'btn-scroll-log');
+    });
+
+    // CSV Export
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      const rows = getFilteredData();
+      const headers = ['ID', 'Dataset', 'Site', 'Plot', 'Common_Name', 'Scientific_Name', 'Origin_Status', 'DBH_cm', 'Total_Height_m', 'Latitude', 'Longitude', 'Recorder'];
+      const csvLines = [
+        headers.join(','),
+        ...rows.map(r => [
+          r.id,
+          `"${r.dataset}"`,
+          `"${r.site}"`,
+          `"${r.plot}"`,
+          `"${r.commonName}"`,
+          `"${r.scientificName}"`,
+          `"${r.origin}"`,
+          r.dbh,
+          r.height,
+          r.lat,
+          r.lng,
+          `"${r.recorder}"`
+        ].join(','))
+      ];
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `forest_inventory_data_${rows.length}_records.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${rows.length} tree records to CSV`);
+    });
+
+    // Modal Handling for Creating a New Dataset
+    const datasetModal = document.getElementById('add-dataset-modal');
+    const datasetForm = document.getElementById('add-dataset-form');
+    const dsStarterCheckbox = document.getElementById('ds-include-starter');
+    const dsStarterFields = document.getElementById('ds-starter-fields');
+
+    const openDatasetModal = () => {
+      datasetModal.classList.remove('hidden');
+      datasetModal.classList.add('flex');
+    };
+    const closeDatasetModal = () => {
+      datasetModal.classList.add('hidden');
+      datasetModal.classList.remove('flex');
+      datasetForm.reset();
+      dsStarterFields.classList.add('hidden');
+    };
+
+    document.getElementById('btn-open-dataset-modal').addEventListener('click', openDatasetModal);
+    document.getElementById('btn-close-dataset-modal').addEventListener('click', closeDatasetModal);
+    document.getElementById('btn-cancel-dataset-modal').addEventListener('click', closeDatasetModal);
+    datasetModal.addEventListener('click', e => {
+      if (e.target === datasetModal) closeDatasetModal();
+    });
+
+    dsStarterCheckbox.addEventListener('change', () => {
+      const reqInputs = dsStarterFields.querySelectorAll('input[name="commonName"], input[name="scientificName"], input[name="recorder"], input[name="dbh"], input[name="height"]');
+      if (dsStarterCheckbox.checked) {
+        dsStarterFields.classList.remove('hidden');
+        reqInputs.forEach(inp => inp.required = true);
+      } else {
+        dsStarterFields.classList.add('hidden');
+        reqInputs.forEach(inp => inp.required = false);
+      }
+    });
+
+    datasetForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const newDsName = (fd.get('datasetName') || '').toString().trim();
+      if (!newDsName) return;
+
+      if (!customDatasets.includes(newDsName)) {
+        customDatasets.push(newDsName);
+        saveCustomDatasets(customDatasets);
+      }
+
+      if (dsStarterCheckbox.checked) {
+        const starterEntry = {
+          id: Date.now(),
+          dataset: newDsName,
+          site: formatSiteLabel(fd.get('siteNum'), fd.get('siteDesc')),
+          plot: formatPlotLabel(fd.get('plotNum')),
+          commonName: (fd.get('commonName') || '').toString().trim() || 'Sample Tree',
+          scientificName: (fd.get('scientificName') || '').toString().trim() || 'Species sp.',
+          origin: fd.get('origin') || 'Native',
+          dbh: parseFloat(fd.get('dbh')) || 25.0,
+          height: parseFloat(fd.get('height')) || 15.0,
+          lat: parseFloat(fd.get('lat')) || 10.4150,
+          lng: parseFloat(fd.get('lng')) || 125.0040,
+          recorder: (fd.get('recorder') || '').toString().trim() || 'Field Team',
+          isCustom: true
+        };
+        customEntries.unshift(starterEntry);
+        saveCustomEntries(customEntries);
+        treeDataset.unshift(starterEntry);
+      }
+
+      populateFilterOptions();
+      filterDataset.value = newDsName;
+      populateFilterOptions();
+      updateDashboard();
+      closeDatasetModal();
+      showToast(`Created dataset "${newDsName}"`);
+    });
+
+    // Modal Handling for Adding & Editing Multi-Dataset Field Records
+    const modal = document.getElementById('add-record-modal');
+    const addRecordForm = document.getElementById('add-record-form');
+    const recordModalTitle = document.getElementById('record-modal-title');
+    const recordModalSubtitle = document.getElementById('record-modal-subtitle');
+    const btnSubmitRecord = document.getElementById('btn-submit-record');
+    const modalDatasetSelect = document.getElementById('modal-dataset-select');
+    const newDatasetWrapper = document.getElementById('new-dataset-wrapper');
+    const datasetHintBox = document.getElementById('dataset-hint-box');
+    const modalNewDatasetInput = document.getElementById('modal-new-dataset');
+
+    const openModal = () => {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+    const closeModal = () => {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      addRecordForm.reset();
+      addRecordForm.elements['editId'].value = '';
+      recordModalTitle.textContent = 'Add Field Inventory Record';
+      recordModalSubtitle.textContent = 'Appends to existing datasets in localStorage without deleting existing records.';
+      btnSubmitRecord.textContent = 'Save Tree Record';
+      newDatasetWrapper.classList.add('hidden');
+      datasetHintBox.classList.remove('hidden');
+      modalNewDatasetInput.required = false;
+    };
+
+    function openEditRecordModal(record) {
+      addRecordForm.reset();
+      addRecordForm.elements['editId'].value = record.id;
+      recordModalTitle.textContent = 'Edit Field Inventory Record';
+      recordModalSubtitle.textContent = 'Update measurements, species details, coordinates, or recorder.';
+      btnSubmitRecord.textContent = 'Update Record';
+
+      if (![...modalDatasetSelect.options].some(o => o.value === record.dataset)) {
+        const opt = new Option(record.dataset, record.dataset);
+        modalDatasetSelect.insertBefore(opt, modalDatasetSelect.lastElementChild);
+      }
+      modalDatasetSelect.value = record.dataset;
+      newDatasetWrapper.classList.add('hidden');
+      datasetHintBox.classList.remove('hidden');
+      modalNewDatasetInput.required = false;
+
+      const siteMatch = (record.site || '').match(/^Site\s+(\d+)(?:\s*\((.*)\))?$/i);
+      addRecordForm.elements['siteNum'].value = siteMatch ? siteMatch[1] : '1';
+      addRecordForm.elements['siteDesc'].value = siteMatch && siteMatch[2] ? siteMatch[2] : '';
+
+      const plotMatch = (record.plot || '').match(/(\d+)/);
+      addRecordForm.elements['plotNum'].value = plotMatch ? plotMatch[1] : '1';
+
+      addRecordForm.elements['commonName'].value = record.commonName || '';
+      addRecordForm.elements['scientificName'].value = record.scientificName || '';
+      addRecordForm.elements['origin'].value = record.origin || 'Native';
+      addRecordForm.elements['recorder'].value = record.recorder || '';
+      addRecordForm.elements['dbh'].value = record.dbh;
+      addRecordForm.elements['height'].value = record.height;
+      addRecordForm.elements['lat'].value = record.lat;
+      addRecordForm.elements['lng'].value = record.lng;
+
+      openModal();
+    }
+
+    document.getElementById('btn-open-modal').addEventListener('click', () => {
+      addRecordForm.reset();
+      addRecordForm.elements['editId'].value = '';
+      recordModalTitle.textContent = 'Add Field Inventory Record';
+      recordModalSubtitle.textContent = 'Appends to existing datasets in localStorage without deleting existing records.';
+      btnSubmitRecord.textContent = 'Save Tree Record';
+      const datasets = getAvailableDatasetsList();
+      if (datasets.length === 0) {
+        modalDatasetSelect.value = '__NEW__';
+        newDatasetWrapper.classList.remove('hidden');
+        datasetHintBox.classList.add('hidden');
+        modalNewDatasetInput.required = true;
+      } else if (filterDataset.value !== 'ALL') {
+        modalDatasetSelect.value = filterDataset.value;
+        newDatasetWrapper.classList.add('hidden');
+        datasetHintBox.classList.remove('hidden');
+        modalNewDatasetInput.required = false;
+      }
+      openModal();
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+    document.getElementById('btn-cancel-modal').addEventListener('click', closeModal);
+
+    modalDatasetSelect.addEventListener('change', () => {
+      if (modalDatasetSelect.value === '__NEW__') {
+        newDatasetWrapper.classList.remove('hidden');
+        datasetHintBox.classList.add('hidden');
+        modalNewDatasetInput.required = true;
+      } else {
+        newDatasetWrapper.classList.add('hidden');
+        datasetHintBox.classList.remove('hidden');
+        modalNewDatasetInput.required = false;
+      }
+    });
+
+    document.getElementById('add-record-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const editIdRaw = (fd.get('editId') || '').toString().trim();
+      const selectedDs = fd.get('dataset') === '__NEW__'
+        ? modalNewDatasetInput.value.trim()
+        : fd.get('dataset');
+
+      const datasetName = selectedDs || 'Dataset 1';
+
+      if (!customDatasets.includes(datasetName)) {
+        customDatasets.push(datasetName);
+        saveCustomDatasets(customDatasets);
+      }
+
+      const updatedFields = {
+        dataset: datasetName,
+        site: formatSiteLabel(fd.get('siteNum'), fd.get('siteDesc')),
+        plot: formatPlotLabel(fd.get('plotNum')),
+        commonName: fd.get('commonName').trim(),
+        scientificName: fd.get('scientificName').trim(),
+        origin: fd.get('origin'),
+        dbh: parseFloat(fd.get('dbh')),
+        height: parseFloat(fd.get('height')),
+        lat: parseFloat(fd.get('lat')),
+        lng: parseFloat(fd.get('lng')),
+        recorder: fd.get('recorder').trim()
+      };
+
+      if (editIdRaw) {
+        const targetId = Number(editIdRaw);
+        const mainIdx = treeDataset.findIndex(item => item.id === targetId);
+        if (mainIdx !== -1) {
+          treeDataset[mainIdx] = { ...treeDataset[mainIdx], ...updatedFields };
+        }
+        const customIdx = customEntries.findIndex(item => item.id === targetId);
+        if (customIdx !== -1) {
+          customEntries[customIdx] = { ...customEntries[customIdx], ...updatedFields };
+          saveCustomEntries(customEntries);
+        }
+        populateFilterOptions();
+        updateDashboard();
+        closeModal();
+        modalDatasetSelect.value = datasetName;
+        showToast(`Updated ${updatedFields.commonName} (${updatedFields.plot})`);
+        return;
+      }
+
+      const newEntry = {
+        id: Date.now(),
+        ...updatedFields,
+        isCustom: true
+      };
+
+      customEntries.unshift(newEntry);
+      saveCustomEntries(customEntries);
+      treeDataset.unshift(newEntry);
+
+      populateFilterOptions();
+      updateDashboard();
+      closeModal();
+      modalDatasetSelect.value = datasetName;
+      showToast(`Added ${newEntry.commonName} to ${newEntry.dataset} (${newEntry.plot})`);
+    });
+
+    // Re-render responsive SVGs on window resize
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(updateDashboard, 100);
+    });
+
+    // Initial Boot
+    window.addEventListener('DOMContentLoaded', () => {
+      setupTableScrollControls('ivi-table-scroll', 'btn-scroll-ivi');
+      setupTableScrollControls('log-table-scroll', 'btn-scroll-log');
+      populateFilterOptions();
+      filterDataset.value = customDatasets[0] || 'ALL';
+      populateFilterOptions();
+      updateDashboard();
+    });
+  </script>
+</body>
+</html>
